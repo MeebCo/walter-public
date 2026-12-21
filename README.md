@@ -138,6 +138,24 @@ MEEBIT_NAME=Studio Assistant
 
 ---
 
+## Experimental: Joining Google Meet as a 3D Tile
+
+This is an early, hackable setup we built so a 3D Meebit can join a live Google Meet call as its own video participant, listen on a wake word (`"Hey Walter"`), and talk back with live lip-sync. It is rough around the edges on purpose — use it as a starting point, adapt it for Zoom or Discord, or point your coding agent at `meet.mjs` and `app/wake.js` to extend it.
+
+### How our 2-tile setup works (macOS example)
+1. **Virtual Camera (OBS):** Install [OBS Studio](https://obsproject.com/). Walter includes a ready-made Browser Source scene at [`obs/Walter_Webcam.json`](obs/Walter_Webcam.json) pointing to `http://127.0.0.1:8799/?webcam=1` (a clean head-and-shoulders mirror that stays in sync with lip-sync, mood, and gestures). Click **Meet → Copy OBS Browser Source URL** or let **Join Meet** auto-install the scene and start OBS Virtual Camera.
+2. **Virtual Audio Cables:**
+   - **macOS:** Install both virtual cables (`brew install blackhole-2ch blackhole-16ch`, then restart CoreAudio or reboot). Optionally run `npm run build:macos` to compile `macos/PlayDevice.swift` (`work/play_device`) for direct CoreAudio output routing.
+   - **Windows:** Install [VB-Cable](https://vb-audio.com/Cable/) (or VoiceMeeter) and pick the virtual devices in **Meet → Audio Routing**.
+3. **2-Tile Call Routing:**
+   - Join the Google Meet call normally in **your** browser (your real camera + headphones/mic).
+   - Click **Join Meet** (or **Meet → Dial In**) in Walter to open a separate Chrome profile (`~/.walter-meet-chrome-profile`) for your Meebit's tile.
+   - In the Meebit's Google Meet window, pick **Camera:** `OBS Virtual Camera`, **Microphone:** `BlackHole 16ch`, **Speaker:** `BlackHole 2ch`.
+   - In Walter's **Meet** dialog, set **Listen from:** `BlackHole 2ch`, **Speak to:** `BlackHole 16ch`, turn on **Meeting Mode**, and click **Test Voice → Meet Mic**.
+4. **Live Call Guardrail:** While Meeting Mode is active, Walter only responds when addressed by the wake phrase (default `"hey walter"`, plus an optional follow-up window) and blocks unapproved memory writes or workspace commands from call audio.
+
+---
+
 ## Optional macOS Native Helpers
 
 Everything works cross-platform without compiling anything. On macOS, you can optionally compile the native Swift helpers (`macos/Speak.swift`, `macos/Transcribe.swift`, `macos/Planner.swift`) for enhanced local voice synthesis and on-device transcription:

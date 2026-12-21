@@ -1,6 +1,6 @@
 import {microphone} from './listen.js'
 import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName} from './chat.js'
-import {unlock,prepare,setVoice} from './mouth.js'
+import {unlock,prepare,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
 import {stage} from './stage.js'
 import {labels,valid} from './actions.js'
 
@@ -29,7 +29,7 @@ function syncCharacterChrome(char){
 }
 
 function snapshot(){
-  return {...body.state,brain:activeBrain(),project:activeProject?.name||'workspace',voiceConversation:!!mic?.active,x:+body.state.x.toFixed(3),queue:queue.slice(index+1),onBell,request,outcome,lastEvent}
+  return {...body.state,brain:activeBrain(),project:activeProject?.name||'workspace',voiceConversation:!!mic?.active,meetingMode:!!mic?.meetingMode,x:+body.state.x.toFixed(3),queue:queue.slice(index+1),onBell,request,outcome,lastEvent}
 }
 
 async function report(){
@@ -530,6 +530,9 @@ async function interpret(text,spoken=false,quiet=false){
 }
 
 async function init(){
+  const isWebcamMirror=new URLSearchParams(location.search).get('webcam')==='1'
+  const webcamChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('meebit-webcam'):null
+
   const enableControls=()=>document.querySelectorAll('button,textarea,select').forEach(el=>el.disabled=false)
   document.querySelectorAll('button,textarea,select').forEach(el=>el.disabled=true)
   const boot=await fetch('/bootstrap',{cache:'no-store'}).then(r=>r.json()).catch(()=>null)
@@ -539,10 +542,57 @@ async function init(){
   syncCharacterChrome(savedChar)
 
   try{
-    body=await stage($('canvas'),tap,savedChar,{props:true})
+    body=await stage($('canvas'),tap,savedChar,{props:!isWebcamMirror})
   }catch(e){
     enableControls()
     throw e
+  }
+
+  if(isWebcamMirror){
+    document.body.dataset.webcam='true'
+    document.title=`Walter Webcam · Meebit #${savedChar.id}`
+    body.setWebcamMode(true)
+    const applySnap=snap=>{
+      if(!snap)return
+      body.applyMirror(snap)
+      if(snap.bodyId&&snap.bodyId!==body.state.bodyId){
+        const target=characters.find(c=>c.id===snap.bodyId)
+        if(target)body.setBody(target).catch(()=>{})
+      }
+    }
+    if(webcamChannel)webcamChannel.onmessage=e=>applySnap(e.data)
+    const mirrorStream=new EventSource('/events?v=4&role=webcam')
+    mirrorStream.onmessage=e=>{
+      try{
+        const msg=JSON.parse(e.data)
+        if(msg.type==='webcam'&&msg.state)applySnap(msg.state)
+      }catch{}
+    }
+    let last=performance.now()
+    function webcamFrame(now){
+      const dt=Math.max(0,Math.min(.065,(now-last)/1000));last=now
+      body.step(dt,{thinking:false,listening:false,hearing:false,alert:false})
+      requestAnimationFrame(webcamFrame)
+    }
+    requestAnimationFrame(webcamFrame)
+    return
+  }
+
+  const meetLogs=[]
+  function appendMeetLog(entry){
+    meetLogs.unshift({time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}),...entry})
+    if(meetLogs.length>20)meetLogs.pop()
+    const list=$('#meetLog')
+    if(!list)return
+    list.replaceChildren()
+    for(const item of meetLogs){
+      const li=document.createElement('li')
+      li.className=item.type==='triggered'?'triggered':'ignored'
+      const wakeLabel=$('#meetWakeInput')?.value?.trim()||'Hey Walter'
+      const tag=item.type==='triggered'?(item.reason==='followup'?'Follow-up':wakeLabel):'Ignored'
+      li.textContent=`[${item.time}] ${tag}: ${item.original||item.text}`
+      list.append(li)
+    }
   }
 
   mic=microphone({
@@ -552,7 +602,11 @@ async function init(){
     barge:()=>stop(null,true),
     finish:()=>finishVoice(),
     notice:text=>status.textContent=text,
-    ready:()=>!['planning','preparing','acting'].includes(outcome)
+    ready:()=>!['planning','preparing','acting'].includes(outcome),
+    onMeetingLog:appendMeetLog,
+    onStreamReady:()=>{
+      if($('#meetModeToggle')?.checked)refreshAudioDevices(true)
+    }
   })
   enableControls()
   document.addEventListener('pointerdown',unlock,{once:true})
@@ -716,6 +770,193 @@ async function init(){
     if(r.ok){const snap=await r.json();renderMemories(snap.memories)}
   }
 
+  // Experimental Google Meet & Walter Webcam dialog
+  let meetWebcamUrl=`http://${location.host}/?webcam=1`
+  let meetPlayDevice=false
+  async function refreshMeetStatus(){
+    const badge=$('#meetEnvBadges')
+    const noticeEl=$('#meetNotice')
+    try{
+      const info=await fetch('/meet/status',{cache:'no-store'}).then(r=>r.json())
+      if(info?.webcamUrl)meetWebcamUrl=info.webcamUrl
+      meetPlayDevice=!!info?.playDevice
+      const bits=[]
+      if(info.platform==='darwin'){
+        if(info.chrome)bits.push('Chrome ✓')
+        if(info.obs)bits.push('OBS ✓')
+        if(info.blackhole)bits.push('BlackHole 2ch + 16ch ✓')
+        else if(info.blackhole2ch)bits.push('2ch ✓ · Missing 16ch')
+        else if(info.blackhole16ch)bits.push('16ch ✓ · Missing 2ch')
+        else bits.push('No virtual audio detected')
+      }else{
+        bits.push('Manual OBS + VB-Cable / Virtual Audio')
+      }
+      if(info.mirrors>0)bits.push(`${info.mirrors} Webcam Mirror ✓`)
+      if(badge){badge.textContent=bits.join(' · ');badge.className='pill '+(info.chrome&&info.obs&&info.blackhole?'ok':'')}
+      if(noticeEl&&info.platform==='darwin'&&!info.blackhole&&!noticeEl.textContent){
+        noticeEl.textContent='Tip (macOS): install virtual audio via `brew install blackhole-2ch blackhole-16ch` (see README for setup).'
+      }
+    }catch{
+      if(badge)badge.textContent='Status unavailable'
+    }
+  }
+  async function refreshAudioDevices(autoRoute=false){
+    const inSel=$('#meetInputSelect'), outSel=$('#meetOutputSelect')
+    if(!navigator.mediaDevices?.enumerateDevices||!inSel||!outSel)return {bh2In:'',bh16Out:''}
+    try{
+      const devs=await navigator.mediaDevices.enumerateDevices()
+      const prevIn=inSel.value, prevOut=outSel.value
+      inSel.replaceChildren(new Option('System Default Mic',''))
+      outSel.replaceChildren(new Option('System Default Speaker',''))
+      let bh2In='', bh16Out=''
+      for(const d of devs){
+        if(d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default'){
+          inSel.add(new Option(d.label||`Mic (${d.deviceId.slice(0,6)})`,d.deviceId))
+          if(!bh2In&&/blackhole\s*2ch|vb-audio|cable output/i.test(d.label||''))bh2In=d.deviceId
+        }
+        if(d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default'){
+          outSel.add(new Option(d.label||`Speaker (${d.deviceId.slice(0,6)})`,d.deviceId))
+          if(!bh16Out&&/blackhole\s*16ch|vb-audio|cable input/i.test(d.label||''))bh16Out=d.deviceId
+        }
+      }
+      if(!bh16Out){
+        const info=await fetch('/meet/status',{cache:'no-store'}).then(r=>r.json()).catch(()=>null)
+        meetPlayDevice=!!info?.playDevice
+        if(info?.blackhole16ch&&meetPlayDevice){
+          bh16Out='coreaudio:BlackHole 16ch'
+          outSel.add(new Option('BlackHole 16ch (CoreAudio)',bh16Out))
+        }
+      }
+      if(prevIn&&[...inSel.options].some(o=>o.value===prevIn))inSel.value=prevIn
+      else if(autoRoute&&bh2In)inSel.value=bh2In
+      if(prevOut&&[...outSel.options].some(o=>o.value===prevOut))outSel.value=prevOut
+      else if(autoRoute&&bh16Out)outSel.value=bh16Out
+      if(autoRoute&&(bh2In||bh16Out)){
+        unlock()
+        syncMeetingSettings()
+        let outOk=true
+        const outLabel=outSel.selectedOptions?.[0]?.textContent||''
+        if(outSel.value)outOk=await setOutputDevice(outSel.value,outLabel,{preferCoreAudio:meetPlayDevice})
+        const parts=[]
+        if(inSel.value===bh2In&&bh2In)parts.push('Listen routed ✓')
+        if(outSel.value===bh16Out&&bh16Out){
+          const info=getOutputInfo()
+          parts.push(outOk?`Speak routed ✓ (${info.mode})`:`Speak route failed (${info.error||'use Chrome'})`)
+        }
+        if(parts.length&&$('#meetNotice'))$('#meetNotice').textContent=`Auto-routed: ${parts.join(' · ')}.`
+      }
+      return {bh2In,bh16Out}
+    }catch{
+      return {bh2In:'',bh16Out:''}
+    }
+  }
+  function syncMeetingSettings(){
+    const enabled=!!$('#meetModeToggle')?.checked
+    const wakeWord=$('#meetWakeInput')?.value||'hey walter'
+    const followUpMs=Number($('#meetFollowUp')?.value??18000)
+    const deviceId=$('#meetInputSelect')?.value||''
+    mic.setMeetingMode({enabled,wakeWord,followUpMs,deviceId})
+    $('#meetBtn')?.setAttribute('aria-pressed',String(enabled))
+  }
+  if($('#joinMeetBtn'))$('#joinMeetBtn').onclick=async()=>{
+    const b=$('#joinMeetBtn');b.disabled=true
+    status.textContent='Arming Meeting Mode, OBS Virtual Camera & Google Meet…'
+    try{
+      unlock()
+      const typedUrl=$('#meetUrlInput')?.value?.trim()||''
+      const r=await fetch('/api/join-meeting',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:typedUrl||undefined})})
+      const data=await r.json().catch(()=>({}))
+      if(!r.ok)throw Error(data.error||'Could not launch Google Meet.')
+      $('#meetModeToggle').checked=true
+      await refreshAudioDevices(true)
+      syncMeetingSettings()
+      if(!mic.active)await mic.start()
+      await refreshAudioDevices(true)
+      const linkNote=data.fromClipboard?` (grabbed ${data.url.replace('https://','')} from clipboard)`:data.url&&data.url!=='https://meet.google.com/'?` (${data.url.replace('https://','')})`:''
+      status.textContent=`Walter is armed for Google Meet${linkNote} — say “${$('#meetWakeInput')?.value||'hey walter'}” to talk!`
+    }catch(e){
+      status.textContent=e.message||'Could not launch Google Meet.'
+    }finally{setTimeout(()=>b.disabled=false,2000)}
+  }
+  if($('#meetBtn'))$('#meetBtn').onclick=()=>{
+    refreshMeetStatus()
+    refreshAudioDevices(true)
+    $('#meetDialog').showModal()
+  }
+  if($('#meetDismiss'))$('#meetDismiss').onclick=()=>$('#meetDialog').close()
+  if($('#meetDialog'))$('#meetDialog').onclick=e=>{if(e.target===$('#meetDialog'))$('#meetDialog').close()}
+  if($('#meetModeToggle'))$('#meetModeToggle').onchange=syncMeetingSettings
+  if($('#meetWakeInput'))$('#meetWakeInput').onchange=syncMeetingSettings
+  if($('#meetFollowUp'))$('#meetFollowUp').onchange=syncMeetingSettings
+  if($('#meetInputSelect'))$('#meetInputSelect').onchange=syncMeetingSettings
+  if($('#meetOutputSelect'))$('#meetOutputSelect').onchange=async()=>{
+    unlock()
+    const id=$('#meetOutputSelect').value
+    const label=$('#meetOutputSelect').selectedOptions?.[0]?.textContent||''
+    const ok=await setOutputDevice(id,label,{preferCoreAudio:meetPlayDevice})
+    const info=getOutputInfo()
+    $('#meetNotice').textContent=ok?`Updated voice output → ${label||'System Default'} (${info.mode}).`:`Could not route output (${info.error||'use Chrome'}).`
+  }
+  if($('#meetRefreshDevices'))$('#meetRefreshDevices').onclick=async()=>{
+    await refreshMeetStatus()
+    await refreshAudioDevices(true)
+  }
+  if($('#meetTestVoiceBtn'))$('#meetTestVoiceBtn').onclick=async()=>{
+    unlock()
+    const outId=$('#meetOutputSelect')?.value||''
+    const outLabel=$('#meetOutputSelect')?.selectedOptions?.[0]?.textContent||'System Default Speaker'
+    const ok=outId?await setOutputDevice(outId,outLabel,{preferCoreAudio:meetPlayDevice}):true
+    const info=getOutputInfo()
+    $('#sound').setAttribute('aria-pressed','false');$('#sound').textContent='Voice on'
+    $('#meetNotice').textContent=ok
+      ? `Sending test voice to ${outLabel} (${info.mode})…`
+      : `Could not route to ${outLabel} (${info.error||'open in Chrome'}) — playing on default speaker.`
+    run({moves:['wave','speak'],delivery:'moving',onBell:false,line:`Hey everyone, ${currentActorLabel()} here on Walter. Audio check one, two, three.`},null,'Meet Test')
+  }
+  if($('#meetWebcamToggle'))$('#meetWebcamToggle').onchange=()=>{
+    body.setWebcamMode($('#meetWebcamToggle').checked)
+  }
+  if($('#meetPopoutBtn'))$('#meetPopoutBtn').onclick=()=>{
+    window.open(meetWebcamUrl,'walter-webcam','width=1280,height=720,menubar=no,toolbar=no,location=no,status=no')
+  }
+  if($('#meetCopyObsBtn'))$('#meetCopyObsBtn').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(meetWebcamUrl)
+      $('#meetNotice').textContent=`Copied ${meetWebcamUrl} — paste into OBS Browser Source (1280×720).`
+    }catch{
+      $('#meetNotice').textContent=`OBS Browser Source URL: ${meetWebcamUrl}`
+    }
+  }
+  if($('#meetDialForm'))$('#meetDialForm').onsubmit=async e=>{
+    e.preventDefault()
+    const url=$('#meetUrlInput').value.trim()
+    const launchObs=!!$('#meetLaunchObs').checked
+    $('#meetNotice').textContent='Opening separate Chrome window for Google Meet…'
+    try{
+      unlock()
+      const r=await post('/meet/dial',{url,launchObs})
+      const data=await r.json()
+      if(!r.ok)throw Error(data.error||'Could not open Google Meet.')
+      $('#meetModeToggle').checked=true
+      await refreshAudioDevices(true)
+      syncMeetingSettings()
+      if(!mic.active)await mic.start()
+      await refreshAudioDevices(true)
+      const wakeVal=$('#meetWakeInput').value||'hey walter'
+      $('#meetNotice').textContent=`Opened ${data.url}${data.launchedObs?' + OBS':''}. Meeting Mode (“${wakeVal}”) is active!`
+      status.textContent=`Google Meet active — say “${wakeVal}” to address ${currentActorLabel()}.`
+    }catch(err){
+      $('#meetNotice').textContent=err.message
+    }
+  }
+  if(new URLSearchParams(location.search).get('meet')==='1'){
+    $('#meetModeToggle').checked=true
+    syncMeetingSettings()
+    refreshMeetStatus()
+    refreshAudioDevices(true)
+    status.textContent='Meeting Mode (“Hey Walter”) armed! Click Talk to start listening, then select OBS Virtual Camera in Google Meet.'
+  }
+
   // Watchers modal & custom form
   $('#watchBtn').onclick=()=>$('#watchersDialog').showModal()
   $('#watchDismiss').onclick=()=>$('#watchersDialog').close()
@@ -770,7 +1011,7 @@ async function init(){
   $('#bell').onclick=()=>bell()
   $('#teach').onclick=()=>{input.value='When I ring the bell, turn on the beacon, celebrate, and say Hello, world.';input.focus();input.select()}
   window.onkeydown=e=>{
-    if(e.key==='Escape'&&!$('#history').open&&!$('#review').open&&!$('#watchersDialog').open&&!$('#meebitsDialog').open&&!$('#setupDialog').open)stop()
+    if(e.key==='Escape'&&!$('#history').open&&!$('#review').open&&!$('#watchersDialog').open&&!$('#meebitsDialog').open&&!$('#setupDialog').open&&!$('#meetDialog')?.open)stop()
   }
 
   status.textContent='Voice-first ready — tap Talk to speak, or type below.';showRule()
@@ -810,7 +1051,7 @@ async function init(){
     }
   }
 
-  let last=performance.now(),lastReport=0
+  let last=performance.now(),lastReport=0,lastMirrorKey='',lastMirrorPost=0
   function frame(now){
     const dt=Math.max(0,Math.min(.065,(now-last)/1000));last=now
     const stepLower=currentStep().toLowerCase()
@@ -825,6 +1066,16 @@ async function init(){
       alert:failing
     }
     if(body.step(dt,activity)){index++;next()}
+    const mirrorKey=`${body.state.mouth}|${body.state.speaking?1:0}|${body.state.mood}|${body.state.bodyId}|${body.state.current||''}`
+    if(mirrorKey!==lastMirrorKey){
+      lastMirrorKey=mirrorKey
+      const payload={mouth:body.state.mouth,speaking:body.state.speaking,mood:body.state.mood,bodyId:body.state.bodyId,move:body.state.current||null}
+      webcamChannel?.postMessage(payload)
+      if(now-lastMirrorPost>35){
+        lastMirrorPost=now
+        post('/webcam/sync',payload).catch(()=>{})
+      }
+    }
     if(body.state.current && now-lastReport>220){lastReport=now;report()}
     requestAnimationFrame(frame)
   }

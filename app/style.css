@@ -331,6 +331,60 @@ body[data-mic]:not([data-mic=off]) #readout{min-height:30px}
 body.workspace-open #stageWorkspace {
   grid-template-columns: 1.15fr 0.85fr;
 }
+
+/* Google Meet & Walter Webcam mode */
+body[data-webcam="true"] header,
+body[data-webcam="true"] footer,
+body[data-webcam="true"] aside,
+body[data-webcam="true"] #thinking {
+  display: none !important;
+}
+body[data-webcam="true"] main {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(circle at 50% 35%, #eef2ff 0%, #dbe4ff 48%, #c7d2fe 100%);
+}
+body[data-webcam="true"] canvas {
+  width: 100vw !important;
+  height: 100vh !important;
+}
+#meetDialog {
+  width: min(560px, 94vw);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+#meetPanel {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.meetLog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.meetLog li {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.05);
+}
+.meetLog li.triggered {
+  background: rgba(94, 107, 255, 0.14);
+  font-weight: 500;
+}
+.meetLog li.ignored {
+  opacity: 0.65;
+}
 #workspacePanel {
   display: flex;
   flex-direction: column;

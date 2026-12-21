@@ -1,6 +1,7 @@
 import {transcribe,isServerSttAvailable} from './listen.mjs'
 import {createBridge} from './bridge.mjs'
-import {voice,listVoices,warmupVoice,shutdownVoice,isServerTtsAvailable,estimateCues} from './speech.mjs'
+import {voice,listVoices,warmupVoice,shutdownVoice,isServerTtsAvailable,estimateCues,playToDevice,stopDevicePlayback,isPlayDeviceAvailable} from './speech.mjs'
+import {inspectMeetEnv,dialGoogleMeet,oneClickJoinMeeting} from './meet.mjs'
 import {MemoryStore} from './memory.mjs'
 import {WatcherManager} from './watchers.mjs'
 import {listProjects,inspectProject} from './projects.mjs'
@@ -336,6 +337,10 @@ function serve(port,opts={}){
         }
         if(pathname==='/memory')return send(200,await activeMemory.snapshot())
         if(pathname==='/watchers')return send(200,{watchers:activeWatchers.list()})
+        if(pathname==='/meet/status'){
+          const env=await inspectMeetEnv(boundPort)
+          return send(200,{...env,mirrors:webcamViewers.size,playDevice:isPlayDeviceAvailable()})
+        }
         if(path==='/events'||path==='/events?v=3'){res.writeHead(204);res.end();return}
         if(pathname==='/events'&&reqUrl.searchParams.get('v')==='4'){
           res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'})
@@ -446,6 +451,31 @@ function serve(port,opts={}){
           for(const w of webcamViewers)w.write(line)
         }
         return send(200,{ok:true,mirrors:webcamViewers.size})
+      }
+      if(pathname==='/meet/dial'){
+        try{
+          return send(200,await dialGoogleMeet({url:data.url,launchObs:!!data.launchObs,port:boundPort}))
+        }catch(e){
+          return send(400,{error:e.message||'Could not open Google Meet.'})
+        }
+      }
+      if(pathname==='/api/join-meeting'){
+        try{
+          return send(200,await oneClickJoinMeeting({url:data.url,port:boundPort}))
+        }catch(e){
+          return send(500,{error:e.message||'Could not launch Google Meet.'})
+        }
+      }
+      if(pathname==='/voice/play'){
+        try{
+          return send(200,await playToDevice(data.audio,data.device))
+        }catch(e){
+          return send(500,{error:e.message||'Could not play audio to device. Run npm run build:macos or select Chrome audio output.'})
+        }
+      }
+      if(pathname==='/voice/stop'){
+        stopDevicePlayback()
+        return send(200,{ok:true})
       }
       if(pathname==='/project'){
         const name=String(data.name||data.path||'').trim()

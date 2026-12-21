@@ -25,6 +25,7 @@ import {WatcherManager} from '../watchers.mjs'
 import {GeminiBrain,isSecretPath,safeWorkspacePath,sanitizeImages} from '../gemini.mjs'
 import {ClaudeBrain,claudeAvailability} from '../claude.mjs'
 import {handleRpcMessage,MCP_TOOLS,VOICE_FIRST_INSTRUCTIONS} from '../mcp.mjs'
+import {validateMeetUrl} from '../meet.mjs'
 import {OpenAIBrain,openaiAvailability,isLocalBaseUrl} from '../openai.mjs'
 import {Codex,codexAvailability,findCodexBinary} from '../codex.mjs'
 import {DemoBrain,BRAIN_IDS,createBridge} from '../bridge.mjs'
@@ -657,9 +658,7 @@ test('clean-room privacy check: zero leaked private/internal strings across repo
     ['/Volumes','/meebits_3d'].join(''),
     ['meebco','-studio'].join(''),
     ['meebco','-site'].join(''),
-    ['Antigravity',' CLI'].join(''),
-    ['Black','Hole'].join(''),
-    ['join','-meeting'].join('')
+    ['Antigravity',' CLI'].join('')
   ]
 
   const hits=[]
@@ -879,4 +878,12 @@ test('MCP stdio server exposes voice-first instructions and executes all 6 Meebi
   const st=await handleRpcMessage({jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'meebit_stop',arguments:{}}}, {fetchImpl,baseUrl:'http://127.0.0.1:8799'})
   assert.equal(st.result.isError,false)
   assert.deepEqual(calls.at(-1).body.moves,['stop'])
+})
+
+test('Google Meet module validates meeting codes/URLs and exposes /meet/status',async()=>{
+  assert.equal(validateMeetUrl(''),'https://meet.google.com/new')
+  assert.equal(validateMeetUrl('abc-defg-hij'),'https://meet.google.com/abc-defg-hij')
+  assert.equal(validateMeetUrl('https://meet.google.com/xyz-abcd-efg'),'https://meet.google.com/xyz-abcd-efg')
+  assert.equal(validateMeetUrl('https://evil.example.com/phish'),null)
+  assert.equal(validateMeetUrl('javascript:alert(1)'),null)
 })

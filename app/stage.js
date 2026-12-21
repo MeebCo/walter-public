@@ -455,7 +455,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   let model,mixer,clips,info,actions,setShape,head,chest,arms,active,swapPop=0
   let currentProfile=initialProfile
 
-  const state={x:0,blue:false,red:false,facing:'viewer',current:null,speaking:false,mouth:'X',mood:'neutral',bodyId:initialId}
+  const state={x:0,blue:false,red:false,facing:'viewer',current:null,speaking:false,mouth:'X',mood:'neutral',bodyId:initialId,webcam:false}
   drawScreen()
 
   async function loadBody(profile){
@@ -551,8 +551,38 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   canvas.onpointerleave=()=>{pointerX=0;pointerY=0}
   canvas.onclick=e=>{const target=hit(e);if(target)tap(target)}
 
-  let voice=null, closeup=0, gaze=0, direction=1, voiceTime=0, clock=0, spinBase=0
+  let voice=null, mirrorSpeaking=false, closeup=0, gaze=0, direction=1, voiceTime=0, clock=0, spinBase=0
   let job,elapsed=0,angle=0,goal=0,phase,side,dest,travel
+
+  function setWebcamMode(enabled){
+    state.webcam=!!enabled
+    if(state.webcam){
+      face('viewer')
+    }
+  }
+
+  let lastMirrorMove=null
+  const MIRROR_GESTURES=new Set(['wave','nod','shake','jump','celebrate','shrug','think','bow','spin'])
+  function applyMirror(snap={}){
+    if(typeof snap.speaking==='boolean'){
+      if(snap.speaking&&!mirrorSpeaking)voiceTime=0
+      mirrorSpeaking=snap.speaking
+      state.speaking=snap.speaking
+    }
+    if(typeof snap.mouth==='string'){
+      state.mouth=snap.mouth
+      setShape?.(snap.mouth)
+    }
+    if(typeof snap.mood==='string'&&snap.mood){
+      state.mood=snap.mood
+    }
+    if(snap.move!==lastMirrorMove){
+      lastMirrorMove=snap.move||null
+      if(lastMirrorMove&&MIRROR_GESTURES.has(lastMirrorMove)){
+        begin(lastMirrorMove,null,{pace:false,parallel:false,mood:state.mood})
+      }
+    }
+  }
 
   const face=(target)=>{
     goal=target==='viewer'?0:target==='blue'?-1.55:target==='red'?1.55:-2.35
@@ -797,16 +827,24 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     if(done){play('idle');job=null;state.current=null}
 
     const width=camera.right*2, height=camera.top*2
-    const closer=voice?1:0
-    closeup+=T.MathUtils.clamp(closer-closeup,-dt*3.0,dt*3.6)
-    const z=closeup*closeup*(3-2*closeup)
-    camera.zoom=1+z*(Math.min(height/2.22,width/1.78)-1)
-    const y=.87+.04*z,x=state.x*z
-    camera.position.set(x,y+2.38*(1-z)+.76*z,10)
-    camera.lookAt(x,y,0);camera.updateProjectionMatrix()
+    if(state.webcam){
+      closeup=1
+      camera.zoom=Math.min(height/1.12,width/1.25)
+      const x=state.x, y=1.38
+      camera.position.set(x,y+.18,10)
+      camera.lookAt(x,y,0);camera.updateProjectionMatrix()
+    }else{
+      const closer=voice?1:0
+      closeup+=T.MathUtils.clamp(closer-closeup,-dt*3.0,dt*3.6)
+      const z=closeup*closeup*(3-2*closeup)
+      camera.zoom=1+z*(Math.min(height/2.22,width/1.78)-1)
+      const y=.87+.04*z,x=state.x*z
+      camera.position.set(x,y+2.38*(1-z)+.76*z,10)
+      camera.lookAt(x,y,0);camera.updateProjectionMatrix()
+    }
     renderer.render(scene,camera)
     return done
   }
 
-  return {state,begin,step,cancel,setBody:loadBody,setDeskDisplay}
+  return {state,begin,step,cancel,setBody:loadBody,setDeskDisplay,setWebcamMode,applyMirror}
 }

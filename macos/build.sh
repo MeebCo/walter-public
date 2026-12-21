@@ -22,5 +22,6 @@ build_helper() {
 }
 
 build_helper "Speak" "macos/Speak.swift" "work/speak"
+build_helper "PlayDevice" "macos/PlayDevice.swift" "work/play_device"
 build_helper "Transcribe" "macos/Transcribe.swift" "work/transcribe" -parse-as-library
 build_helper "Planner" "macos/Planner.swift" "work/planner" -parse-as-library

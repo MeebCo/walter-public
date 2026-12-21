@@ -35,6 +35,8 @@
   </div>
   <div class="toolbar">
     <span id="mode" data-brain="demo">Loading</span>
+    <button id="joinMeetBtn" class="primary" title="Experimental: Launch Walter into a Google Meet call with OBS Virtual Camera and Wake Word">Join Meet</button>
+    <button id="meetBtn" aria-pressed="false" title="Experimental: Google Meet, OBS Webcam &amp; Virtual Audio Routing">Meet</button>
     <button id="setupBtn" type="button" title="Configure Claude, Gemini, OpenAI / Ollama &amp; Codex CLI">Setup</button>
     <button id="tutorBtn" aria-pressed="false" title="Toggle Socratic Tutor mode">Tutor</button>
     <button id="watchBtn" title="Background project watchers &amp; monitors">Watch</button>
@@ -210,6 +212,57 @@
         <button type="submit" id="saveSetupBtn" class="primary">Save settings</button>
       </div>
     </form>
+  </div>
+</dialog>
+<dialog id="meetDialog" aria-label="Google Meet &amp; Virtual Webcam (Experimental)">
+  <div id="meetPanel">
+    <div class="row"><h2>Google Meet &amp; Webcam <span class="pill">Experimental</span></h2><button type="button" id="meetDismiss" aria-label="Close Meet setup">×</button></div>
+    <p class="setupHint">Experimental 2-tile hack to let your 3D Meebit join a live Google Meet call via OBS Virtual Camera and virtual audio routing. Works best in Chrome + OBS (and BlackHole 2ch + 16ch on macOS, or VB-Cable on Windows).</p>
+    <div class="setupSection">
+      <div class="setupTitle">1. Dial In to Google Meet <span id="meetEnvBadges" class="pill">Checking…</span></div>
+      <form id="meetDialForm" class="inlineForm">
+        <input id="meetUrlInput" type="text" placeholder="https://meet.google.com/xxx-xxxx-xxx or code (blank = new)" autocomplete="off">
+        <button type="submit" class="primary">Dial In</button>
+      </form>
+      <label class="toggle"><input type="checkbox" id="meetLaunchObs" checked> Also open OBS for Virtual Camera (auto-installs <code>obs/Walter_Webcam.json</code>)</label>
+      <p id="meetNotice" class="setupHint" role="status"></p>
+    </div>
+    <div class="setupSection">
+      <div class="setupTitle">2. Wake Word (“Hey Walter”)</div>
+      <label class="toggle"><input type="checkbox" id="meetModeToggle"> Enable Meeting Mode (only respond when addressed)</label>
+      <div class="twoCol" style="margin-top:8px">
+        <label>Wake phrase <input id="meetWakeInput" type="text" value="hey walter" maxlength="40"></label>
+        <label>Follow-up window
+          <select id="meetFollowUp">
+            <option value="0">Off (require wake word every turn)</option>
+            <option value="12000">12 seconds</option>
+            <option value="18000" selected>18 seconds</option>
+            <option value="30000">30 seconds</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="setupSection">
+      <div class="setupTitle">3. Webcam Mirror &amp; Virtual Audio Routing</div>
+      <div class="inlineForm" style="flex-wrap:wrap;gap:6px">
+        <label class="toggle"><input type="checkbox" id="meetWebcamToggle"> Head &amp; shoulders webcam framing</label>
+        <button type="button" id="meetPopoutBtn" class="tiny">Pop-out Webcam</button>
+        <button type="button" id="meetCopyObsBtn" class="tiny">Copy OBS Browser Source URL</button>
+      </div>
+      <div class="twoCol" style="margin-top:8px">
+        <label>Listen from (Meet audio / Mic) <select id="meetInputSelect"><option value="">System Default Mic</option></select></label>
+        <label>Speak to (Meet mic / Output) <select id="meetOutputSelect"><option value="">System Default Speaker</option></select></label>
+      </div>
+      <div class="inlineForm" style="margin-top:6px;flex-wrap:wrap;gap:6px">
+        <button type="button" id="meetRefreshDevices" class="tiny">Refresh audio devices</button>
+        <button type="button" id="meetTestVoiceBtn" class="tiny">Test Voice → Meet Mic</button>
+      </div>
+      <p class="setupHint" style="margin-top:6px"><strong>2-Tile Setup:</strong> In <em>your</em> browser, use your normal webcam &amp; headset. In <em>Walter's</em> Chrome window, pick Camera: <code>OBS Virtual Camera</code>, Mic: <code>BlackHole 16ch</code>, Speaker: <code>BlackHole 2ch</code> (or VB-Cable on Windows).</p>
+    </div>
+    <div class="setupSection">
+      <div class="setupTitle">Live Meeting Gate Log</div>
+      <ul id="meetLog" class="meetLog"><li class="setupHint">No meeting speech heard yet.</li></ul>
+    </div>
   </div>
 </dialog>
 <dialog id="watchersDialog" aria-label="Background watchers">

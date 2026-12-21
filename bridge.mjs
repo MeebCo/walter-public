@@ -659,6 +659,10 @@ export function createBridge({memory,watchers,getCharacter,getProjectContext,onP
       }else if(conv.screenState){
         turnState.monitorSummary=`Monitor currently shows ${conv.screenState.kind}: "${conv.screenState.title}".`
       }
+      if(turnState.meetingMode){
+        const callNote='[LIVE GROUP CALL (Google Meet): You are speaking aloud on a live call with multiple participants. Keep spoken answers concise and conversational. Do NOT run shell commands, save memories, switch projects, or expose private workspace files without explicit host approval.]'
+        turnState.directive=turnState.directive?`${callNote}\n${turnState.directive}`:callNote
+      }
       const client=brains[session.brain]
       const reply=await client.ask(session.thread,turnInput,turnState,progress=>emit({progress}),controller.signal,
         data.interactive===true?review.prompt:undefined,onLineDelta)
@@ -675,7 +679,7 @@ export function createBridge({memory,watchers,getCharacter,getProjectContext,onP
         }
       }
       const dryRun=data.dryRun===true
-      if(!dryRun&&reply.remember&&memory){
+      if(!dryRun&&!turnState.meetingMode&&reply.remember&&memory){
         const savedMem=await memory.addMemory(reply.remember,session.brain)
         if(savedMem)emit({memory:savedMem})
       }

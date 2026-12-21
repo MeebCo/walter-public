@@ -85,12 +85,12 @@ export async function createMouth(model,profileArg,posesPath){
   }
 }
 
-let audio, masterGain, sinkDest=null, sinkEl=null, sinkMode='default', sinkError=''
+let audio, masterGain, sinkDest=null, sinkEl=null, sinkMode='default', sinkError='', serverOutputDevice=''
 let currentVoice='Daniel'
 let outputSinkId=''
 export function setVoice(name){if(name)currentVoice=name}
 export function getVoice(){return currentVoice}
-export function getOutputInfo(){return {deviceId:outputSinkId,mode:sinkMode,error:sinkError}}
+export function getOutputInfo(){return {deviceId:outputSinkId,deviceName:serverOutputDevice,mode:sinkMode,error:sinkError}}
 
 function connectToDefault(){
   if(!audio||!masterGain)return
@@ -99,10 +99,11 @@ function connectToDefault(){
   masterGain.gain.value=1.0
   masterGain.connect(audio.destination)
   sinkMode='default'
+  serverOutputDevice=''
 }
 
 export function setDuck(ducked){
-  if(!audio||!masterGain)return
+  if(!audio||!masterGain||sinkMode==='coreaudio')return
   try{
     const now=audio.currentTime
     masterGain.gain.cancelScheduledValues(now)
@@ -111,7 +112,7 @@ export function setDuck(ducked){
   }catch{}
 }
 
-export async function setOutputDevice(deviceId=''){
+export async function setOutputDevice(deviceId='',deviceLabel='',{preferCoreAudio=false}={}){
   outputSinkId=deviceId||''
   sinkError=''
   await unlock()
@@ -119,6 +120,14 @@ export async function setOutputDevice(deviceId=''){
   if(!outputSinkId){
     if(typeof audio.setSinkId==='function'){try{await audio.setSinkId('')}catch{}}
     connectToDefault()
+    return true
+  }
+  const cleanLabel=String(deviceLabel||'').replace(/\s*\((?:Virtual|CoreAudio)\)\s*$/i,'').trim()
+  if(outputSinkId.startsWith('coreaudio:')||(preferCoreAudio&&/blackhole|loopback|vb-cable|virtual/i.test(cleanLabel))){
+    connectToDefault()
+    masterGain.gain.value=0.0
+    serverOutputDevice=outputSinkId.startsWith('coreaudio:')?outputSinkId.slice('coreaudio:'.length):cleanLabel
+    sinkMode='coreaudio'
     return true
   }
   try{
@@ -137,6 +146,7 @@ export async function setOutputDevice(deviceId=''){
       await sinkEl.setSinkId(outputSinkId)
       await sinkEl.play().catch(()=>{})
       sinkMode='element'
+      serverOutputDevice=''
       return true
     }
   }catch(err){
@@ -148,6 +158,7 @@ export async function setOutputDevice(deviceId=''){
       await audio.setSinkId(outputSinkId)
       sinkMode='context'
       sinkError=''
+      serverOutputDevice=''
       return true
     }catch(err){
       sinkError=err?.message||String(err)
@@ -343,7 +354,7 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
     let end=audio.currentTime+.005,ready=false
     const clips=[]
     setDuck(false)
-    function schedule({buffer,mouthCues},text=''){
+    function schedule({buffer,mouthCues,encoded},text=''){
       const player=audio.createBufferSource()
       player.buffer=buffer
       player.connect(masterGain||audio.destination)
@@ -351,6 +362,9 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
       player.start(start)
       end=start+buffer.duration
       clips.push({player,start,end,mouthCues:mouthCues||[],text})
+      if(sinkMode==='coreaudio'&&serverOutputDevice&&encoded){
+        fetch('/voice/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device:serverOutputDevice,audio:encoded})}).catch(()=>{})
+      }
     }
     schedule(first,firstText)
     async function queue(){
@@ -398,6 +412,9 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
         if(stoppedAt===null)stoppedAt=audio.currentTime
         controller.abort()
         for(const {player} of clips){try{player.stop();player.disconnect()}catch{}}
+        if(sinkMode==='coreaudio'){
+          fetch('/voice/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{})
+        }
       }
     }
   }

@@ -1,4 +1,4 @@
-import {access,mkdtemp,rm,readFile} from 'node:fs/promises'
+import {access,mkdtemp,rm,readFile,writeFile} from 'node:fs/promises'
 import {accessSync,constants} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url'
 
 const run=promisify(execFile)
 const speakBin=fileURLToPath(new URL('./work/speak',import.meta.url))
+const playDeviceBin=fileURLToPath(new URL('./work/play_device',import.meta.url))
 const preferredVoices=['Daniel','Samantha','Karen','Moira','Tessa','Rishi','Fred','Ralph']
 
 function isExecutableSync(filePath){
@@ -146,7 +147,64 @@ const fastSpeaker=new FastSpeaker()
 export function warmupVoice(){
   if(process.platform==='darwin')fastSpeaker.ensure().catch(()=>{})
 }
-export function shutdownVoice(){fastSpeaker.close()}
+export function shutdownVoice(){fastSpeaker.close();stopDevicePlayback()}
+
+// Optional warm macOS CoreAudio output daemon for routing TTS to virtual audio devices (e.g. BlackHole 16ch)
+let warmPlayer=null
+let warmDevice=''
+let warmReady=null
+
+export function isPlayDeviceAvailable(){
+  return process.platform==='darwin'&&isExecutableSync(playDeviceBin)
+}
+
+export function stopDevicePlayback(){
+  if(warmPlayer?.stdin?.writable){
+    try{warmPlayer.stdin.write('{"stop":true}\n')}catch{}
+  }
+}
+
+function killWarmPlayer(){
+  try{warmPlayer?.kill('SIGTERM')}catch{}
+  warmPlayer=null;warmDevice='';warmReady=null
+}
+
+async function ensureWarmPlayer(device){
+  if(warmPlayer&&warmDevice===device&&warmReady)return warmReady
+  if(warmPlayer&&warmDevice!==device)killWarmPlayer()
+  await access(playDeviceBin,constants.X_OK)
+  warmDevice=device
+  warmReady=new Promise((resolve,reject)=>{
+    const proc=spawn(playDeviceBin,[device],{stdio:['pipe','pipe','pipe']})
+    warmPlayer=proc
+    let settled=false
+    const timer=setTimeout(()=>{
+      if(!settled){settled=true;killWarmPlayer();reject(new Error('Warm CoreAudio player timed out'))}
+    },8000)
+    createInterface({input:proc.stdout}).on('line',line=>{
+      let msg
+      try{msg=JSON.parse(line)}catch{return}
+      if(msg.ready&&!settled){settled=true;clearTimeout(timer);resolve(true)}
+    })
+    proc.once('error',err=>{if(!settled){settled=true;clearTimeout(timer);reject(err)};killWarmPlayer()})
+    proc.once('exit',()=>{if(!settled){settled=true;clearTimeout(timer);reject(new Error('Warm CoreAudio player exited'))};killWarmPlayer()})
+  })
+  return warmReady
+}
+
+export async function playToDevice(wavBase64,deviceName){
+  const dev=String(deviceName||'').replace(/\s*\((?:Virtual|CoreAudio)\)\s*$/i,'').trim()
+  if(!/^[A-Za-z0-9 ._()-]{1,80}$/.test(dev))throw new Error('Invalid audio output device name.')
+  if(typeof wavBase64!=='string'||!wavBase64||wavBase64.length>5_600_000)throw new Error('Invalid WAV audio payload.')
+  const wav=Buffer.from(wavBase64,'base64')
+  if(wav.length<44)throw new Error('Empty WAV payload.')
+  await ensureWarmPlayer(dev)
+  const wavPath=join(tmpdir(),`meeb-play-${randomUUID().slice(0,8)}.wav`)
+  await writeFile(wavPath,wav)
+  const id=randomUUID().slice(0,8)
+  warmPlayer.stdin.write(JSON.stringify({id,wavPath})+'\n')
+  return {ok:true,device:dev,bytes:wav.length,warm:true}
+}
 
 // Pure-JS text-to-viseme cue estimator for browser Web Speech API fallback.
 export function estimateCues(line){

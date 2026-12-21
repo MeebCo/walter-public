@@ -737,6 +737,7 @@ test('server.mjs HTTP contract: /bootstrap, CSP, /voice-ready, /body, /poses, /b
     const indexRes=await dispatch('GET','/')
     assert.equal(indexRes.status,200)
     assert.match(indexRes.headers['content-security-policy']||'',/wasm-unsafe-eval/)
+    assert.match(indexRes.text(),/Walter/)
     assert.match(indexRes.text(),/Meebit #5061/)
 
     const vrRes=await dispatch('GET','/voice-ready')

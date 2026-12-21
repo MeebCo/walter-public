@@ -1,6 +1,6 @@
-# Meebit Agent Body (`walter-public`)
+# Walter
 
-An open-source, **voice-first** interactive 3D Meebit stage and agent body that runs locally in your browser. Click **Talk** (or type) to speak with a 3D Meebit featuring live MeebMouth lip-sync, expressive gestures, a 3D studio monitor for charts and flow diagrams, workspace watchers, pluggable AI brains (including signed-in **Claude Code CLI** and **Codex CLI**), and a built-in **MCP server** for Claude Desktop and Cursor — with **zero `npm install`**, **zero external CDN fetches**, and **zero API keys required** to start.
+**Walter** is MeebCo's open-source, **voice-first** interactive 3D Meebit interface that runs locally in your browser. Click **Talk** (or type) to speak with a 3D Meebit featuring live MeebMouth lip-sync, expressive gestures, a 3D studio monitor for charts and flow diagrams, workspace watchers, pluggable AI brains (including signed-in **Claude Code CLI** and **Codex CLI**), and a built-in **MCP server** for Claude Desktop and Cursor — with **zero `npm install`**, **zero external CDN fetches**, and **zero API keys required** to start.
 
 ---
 

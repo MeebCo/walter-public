@@ -22,8 +22,8 @@ function currentActorLabel(){
 function syncCharacterChrome(char){
   if(char)activeCharacter=char
   const label=currentActorLabel()
-  document.title=`${label} · Interactive 3D Agent Body`
-  if($('#brandName'))$('#brandName').textContent=label
+  document.title=`Walter · ${label}`
+  if($('#brandName'))$('#brandName').textContent='Walter'
   setSpeakerName(label)
   if(input)input.placeholder=`Ask ${label} anything…`
 }

@@ -1,0 +1,40 @@
+Third-Party Software & Asset Notices
+====================================
+
+This repository bundles the following open-source libraries and assets under the MIT License:
+
+1. Three.js r185
+   - Location: app/vendor/three/
+   - License: MIT License
+   - Copyright: Copyright © 2010-2026 three.js authors
+   - License text: app/vendor/three/LICENSE
+
+2. meshoptimizer 1.1 (MeshoptDecoder WebAssembly module)
+   - Location: app/vendor/three/addons/libs/meshopt_decoder.module.js
+   - License: MIT License
+   - Copyright: Copyright (c) 2016-2026 Arseny Kapoulkine
+
+3. ONNX Runtime Web 1.22.0
+   - Location: app/vendor/vad/ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
+   - License: MIT License
+   - Copyright: Copyright (c) Microsoft Corporation
+   - License text: app/vendor/vad/runtime-LICENSE
+
+4. Silero VAD v6
+   - Location: app/vendor/vad/silero_vad_v6.onnx (distributed via @ricky0123/vad-web 0.0.31)
+   - License: MIT License
+   - Copyright: Copyright (c) 2020-present Silero Team
+   - License text: app/vendor/vad/silero-LICENSE
+
+5. Bailey's Motions & MeebMouth Poses
+   - Location: app/motions/, app/poses-male-high.json, app/poses-male-low.json, app/poses-female-high.json
+   - License: MIT License
+   - Copyright: Copyright (c) 2026 MeebCo
+   - License text: app/motions/LICENSE
+
+Artwork & Trademarks (Not Covered by MIT)
+-----------------------------------------
+- Bundled Meebit 3D models (assets/*.glb) and Meebit character artwork remain subject to the
+  Meebits License Terms (https://meebits.com/legal/license). Public use is noncommercial only.
+- Meebits and MeebCo logos, wordmarks, and SVG brand marks are trademarks of MeebCo and are
+  excluded from the MIT License.

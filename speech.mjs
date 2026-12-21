@@ -1,0 +1,289 @@
+import {access,mkdtemp,rm,readFile} from 'node:fs/promises'
+import {accessSync,constants} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {execFile,spawn} from 'node:child_process'
+import {promisify} from 'node:util'
+import {createInterface} from 'node:readline'
+import {randomUUID} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+
+const run=promisify(execFile)
+const speakBin=fileURLToPath(new URL('./work/speak',import.meta.url))
+const preferredVoices=['Daniel','Samantha','Karen','Moira','Tessa','Rishi','Fred','Ralph']
+
+function isExecutableSync(filePath){
+  if(!filePath)return false
+  try{accessSync(filePath,constants.X_OK);return true}catch{return false}
+}
+
+export function isServerTtsAvailable(){
+  return process.platform==='darwin'&&(isExecutableSync(speakBin)||isExecutableSync('/usr/bin/say'))
+}
+
+let cachedVoices=null
+export async function listVoices(){
+  if(cachedVoices)return cachedVoices
+  if(process.platform!=='darwin'){
+    cachedVoices=['Browser Default']
+    return cachedVoices
+  }
+  try{
+    const {stdout}=await run('/usr/bin/say',['-v','?'],{timeout:5000})
+    const available=new Set()
+    for(const line of stdout.split('\n')){
+      const m=line.match(/^(.+?)\s+en[_-][A-Z]{2}\b/)
+      if(m)available.add(m[1].trim())
+    }
+    const list=preferredVoices.filter(v=>available.has(v))
+    if(!list.includes('Daniel'))list.unshift('Daniel')
+    cachedVoices=list
+  }catch{
+    cachedVoices=['Daniel']
+  }
+  return cachedVoices
+}
+
+export function pcm16ToWav(pcmBuffer,sampleRate=22050,channels=1){
+  const header=Buffer.alloc(44)
+  const byteRate=sampleRate*channels*2
+  header.write('RIFF',0,'ascii')
+  header.writeUInt32LE(36+pcmBuffer.length,4)
+  header.write('WAVE',8,'ascii')
+  header.write('fmt ',12,'ascii')
+  header.writeUInt32LE(16,16)
+  header.writeUInt16LE(1,20) // PCM
+  header.writeUInt16LE(channels,22)
+  header.writeUInt32LE(sampleRate,24)
+  header.writeUInt32LE(byteRate,28)
+  header.writeUInt16LE(channels*2,32)
+  header.writeUInt16LE(16,34)
+  header.write('data',36,'ascii')
+  header.writeUInt32LE(pcmBuffer.length,40)
+  return Buffer.concat([header,pcmBuffer])
+}
+
+// Persistent warm Swift AVSpeechSynthesizer worker (~35ms per line vs ~500-850ms for /usr/bin/say)
+class FastSpeaker {
+  constructor(){
+    this.proc=null
+    this.ready=null
+    this.pending=new Map()
+    this.unavailable=false
+  }
+
+  async ensure(){
+    if(this.unavailable)return false
+    if(this.ready)return this.ready
+    try{
+      await access(speakBin,constants.X_OK)
+    }catch{
+      this.unavailable=true
+      return false
+    }
+    this.ready=new Promise(resolve=>{
+      const proc=spawn(speakBin,[],{stdio:['pipe','pipe','ignore']})
+      this.proc=proc
+      let settled=false
+      const timer=setTimeout(()=>{
+        if(!settled){settled=true;this.reset(new Error('Swift TTS warmup timed out'));resolve(false)}
+      },10000)
+
+      createInterface({input:proc.stdout}).on('line',line=>{
+        let msg
+        try{msg=JSON.parse(line)}catch{return}
+        if(msg.ready){
+          if(!settled){settled=true;clearTimeout(timer);resolve(true)}
+          return
+        }
+        const job=this.pending.get(msg.id)
+        if(!job)return
+        clearTimeout(job.timer)
+        this.pending.delete(msg.id)
+        if(msg.error||!msg.pcmBase64)job.reject(new Error(msg.error||'TTS failed'))
+        else job.resolve({sampleRate:msg.sampleRate||22050,pcm:Buffer.from(msg.pcmBase64,'base64')})
+      })
+
+      const onExit=()=>{
+        if(!settled){settled=true;clearTimeout(timer);resolve(false)}
+        this.reset(new Error('Swift TTS exited'))
+      }
+      proc.once('error',onExit)
+      proc.once('exit',onExit)
+    })
+    return this.ready
+  }
+
+  reset(err){
+    try{this.proc?.kill('SIGTERM')}catch{}
+    this.proc=null
+    this.ready=null
+    for(const job of this.pending.values()){clearTimeout(job.timer);job.reject(err)}
+    this.pending.clear()
+  }
+
+  async speak(text,voiceName){
+    const ok=await this.ensure()
+    if(!ok||!this.proc?.stdin.writable)return null
+    const id=randomUUID().slice(0,8)
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Swift TTS timed out'))},10000)
+      this.pending.set(id,{resolve,reject,timer})
+      try{
+        this.proc.stdin.write(JSON.stringify({id,text,voice:voiceName,rate:0.53})+'\n')
+      }catch(e){
+        clearTimeout(timer);this.pending.delete(id);reject(e)
+      }
+    })
+  }
+
+  close(){
+    this.reset(new Error('Closed'))
+  }
+}
+
+const fastSpeaker=new FastSpeaker()
+export function warmupVoice(){
+  if(process.platform==='darwin')fastSpeaker.ensure().catch(()=>{})
+}
+export function shutdownVoice(){fastSpeaker.close()}
+
+// Pure-JS text-to-viseme cue estimator for browser Web Speech API fallback.
+export function estimateCues(line){
+  const clean=String(line||'').replace(/[\[\]\x00-\x1f]/g,' ').trim()
+  if(!clean)return [{start:0,end:0.1,value:'X'}]
+  const cues=[]
+  let t=0
+  const push=(value,dur)=>{
+    const end=t+dur
+    const prev=cues.at(-1)
+    if(prev&&prev.value===value)prev.end=Number(end.toFixed(2))
+    else cues.push({start:Number(t.toFixed(2)),end:Number(end.toFixed(2)),value})
+    t=end
+  }
+  for(const ch of clean.toLowerCase()){
+    if(ch==='.'||ch==='!'||ch==='?'){push('X',0.22);continue}
+    if(ch===','||ch===';'||ch===':'||ch==='—'||ch==='-'){push('X',0.12);continue}
+    if(/\s/.test(ch)){push('X',0.04);continue}
+    if(ch==='p'||ch==='b'||ch==='m'){push('A',0.06);continue}
+    if(ch==='f'||ch==='v'){push('G',0.065);continue}
+    if(ch==='l'||ch==='r'){push('H',0.065);continue}
+    if(ch==='w'||ch==='u'||ch==='q'){push('F',0.07);continue}
+    if(ch==='o'){push('E',0.075);continue}
+    if(ch==='a'){push('D',0.08);continue}
+    if(ch==='e'||ch==='i'||ch==='y'){push('C',0.07);continue}
+    if(/[a-z0-9]/.test(ch)){push('B',0.06);continue}
+  }
+  if(!cues.length)return [{start:0,end:0.1,value:'X'}]
+  if(cues.at(-1).value!=='X')push('X',0.08)
+  return cues
+}
+
+export function fastMouthCues(wavBuffer){
+  if(!Buffer.isBuffer(wavBuffer)||wavBuffer.length<44)return [{start:0,end:0.1,value:'X'}]
+  let sampleRate=22050, channels=1, dataStart=44, dataSize=wavBuffer.length-44
+  if(wavBuffer.toString('ascii',0,4)==='RIFF'&&wavBuffer.toString('ascii',8,12)==='WAVE'){
+    let offset=12
+    while(offset+8<=wavBuffer.length){
+      const id=wavBuffer.toString('ascii',offset,offset+4)
+      const size=wavBuffer.readUInt32LE(offset+4)
+      const next=offset+8+size+(size%2)
+      if(id==='fmt '&&offset+16<=wavBuffer.length){
+        channels=Math.max(1,wavBuffer.readUInt16LE(offset+10))
+        sampleRate=Math.max(8000,wavBuffer.readUInt32LE(offset+12))
+      }else if(id==='data'){
+        dataStart=offset+8
+        dataSize=Math.min(size,wavBuffer.length-dataStart)
+        break
+      }
+      if(next<=offset)break
+      offset=next
+    }
+  }
+  const stride=channels*2
+  const totalFrames=Math.floor(dataSize/stride)
+  if(totalFrames<=0)return [{start:0,end:0.1,value:'X'}]
+  const winFrames=Math.max(1,Math.round(sampleRate*0.04))
+  const windows=[]
+  let peak=0.04
+  for(let startFrame=0;startFrame<totalFrames;startFrame+=winFrames){
+    const count=Math.min(winFrames,totalFrames-startFrame)
+    let sumSq=0, crossings=0, prev=0
+    for(let i=0;i<count;i++){
+      const sample=wavBuffer.readInt16LE(dataStart+(startFrame+i)*stride)/32768
+      sumSq+=sample*sample
+      if(i>0&&((sample>=0)!==(prev>=0)))crossings++
+      prev=sample
+    }
+    const rms=Math.sqrt(sumSq/count)
+    if(rms>peak)peak=rms
+    windows.push({
+      start:startFrame/sampleRate,
+      end:(startFrame+count)/sampleRate,
+      rms,
+      zcr:crossings/count
+    })
+  }
+  const cues=[]
+  for(let i=0;i<windows.length;i++){
+    const w=windows[i]
+    const e=w.rms/peak
+    let value='X'
+    if(w.rms>=0.012&&e>=0.09){
+      if(e<0.22)value=w.zcr>0.14?'F':'A'
+      else if(e<0.44)value=w.zcr>0.16?'F':w.zcr>0.09?'B':'G'
+      else if(e<0.68)value=w.zcr>0.11?'C':(i%2?'H':'E')
+      else value=w.zcr>0.09?'E':'D'
+    }
+    const prev=cues.at(-1)
+    if(prev&&prev.value===value)prev.end=Number(w.end.toFixed(2))
+    else cues.push({start:Number(w.start.toFixed(2)),end:Number(w.end.toFixed(2)),value})
+  }
+  return cues.length?cues:[{start:0,end:Number((totalFrames/sampleRate).toFixed(2)),value:'X'}]
+}
+
+export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
+  const cleanLine=String(line||'').replace(/[\[\]\x00-\x1f]/g,' ').trim()
+  if(!isServerTtsAvailable()){
+    const cues=estimateCues(cleanLine)
+    return {fallback:'browser',line:cleanLine,cues,mouthCues:cues}
+  }
+  const voices=await listVoices()
+  const chosen=voices.includes(speaker)?speaker:'Daniel'
+  const rhubarbBin=typeof process.env.RHUBARB_BIN==='string'?process.env.RHUBARB_BIN.trim():''
+
+  // Fast path: persistent warm Swift AVSpeechSynthesizer (~35ms)
+  if(lipSync!=='rhubarb'||!rhubarbBin){
+    try{
+      const fast=await fastSpeaker.speak(cleanLine,chosen)
+      if(fast&&fast.pcm.length>0){
+        const wavBytes=pcm16ToWav(fast.pcm,fast.sampleRate,1)
+        const mouthCues=fastMouthCues(wavBytes)
+        return {audio:wavBytes.toString('base64'),mouthCues,cues:mouthCues,voice:chosen}
+      }
+    }catch{}
+  }
+
+  // Fallback path: macOS /usr/bin/say
+  const directory=await mkdtemp(join(tmpdir(),'meeb-'))
+  try{
+    const wav=join(directory,'line.wav')
+    const task=run('/usr/bin/say',['-v',chosen,'-r','172','-o',wav,'--file-format=WAVE','--data-format=LEI16@22050'],{timeout:10000})
+    task.child.stdin.on('error',()=>{})
+    task.child.stdin.end(cleanLine)
+    await task
+    const wavBytes=await readFile(wav)
+    let mouthCues
+    if(lipSync==='rhubarb'&&rhubarbBin){
+      try{
+        const {stdout}=await run(rhubarbBin,['-q','-f','json','--threads','4','--extendedShapes','GHX','-r','phonetic',wav],{timeout:18000})
+        mouthCues=JSON.parse(stdout).mouthCues
+      }catch{
+        mouthCues=fastMouthCues(wavBytes)
+      }
+    }else{
+      mouthCues=fastMouthCues(wavBytes)
+    }
+    return {audio:wavBytes.toString('base64'),mouthCues,cues:mouthCues,voice:chosen}
+  }finally{await rm(directory,{recursive:true,force:true})}
+}

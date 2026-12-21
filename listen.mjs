@@ -1,0 +1,43 @@
+import {access} from 'node:fs/promises'
+import {constants} from 'node:fs'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {fileURLToPath} from 'node:url'
+
+const execute=promisify(execFile)
+const transcribeBin=fileURLToPath(new URL('./work/transcribe',import.meta.url))
+let busy=false
+
+export async function isServerSttAvailable(){
+  try{
+    await access(transcribeBin,constants.X_OK)
+    return true
+  }catch{
+    return false
+  }
+}
+
+export async function transcribe(req,res,send,origin){
+  if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-meebit']!=='stage'||req.headers['content-type']!=='application/octet-stream')return send(403,{})
+  if(busy)return send(429,{error:'Still transcribing. Try that again.'})
+  const chunks=[]
+  let bytes=0
+  for await(const chunk of req){
+    bytes+=chunk.length
+    if(bytes>32_000*50)return send(413,{error:'Try a shorter message.'})
+    chunks.push(chunk)
+  }
+  if(bytes<3200||bytes%2)return send(400,{error:'Please say that again.'})
+  if(busy)return send(429,{error:'Still transcribing. Try that again.'})
+  busy=true
+  try{
+    const job=execute(transcribeBin,[],{timeout:15000,maxBuffer:65536})
+    res.on('close',()=>{if(!res.writableEnded)job.child.kill()})
+    job.child.stdin.on('error',()=>{})
+    job.child.stdin.end(Buffer.concat(chunks))
+    const {stdout}=await job
+    send(200,{text:stdout.trim()})
+  }catch{
+    if(!res.destroyed)send(503,{error:'Local macOS speech transcription is not available on this machine.'})
+  }finally{busy=false}
+}

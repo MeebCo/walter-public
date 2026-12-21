@@ -1,0 +1,22 @@
+# Runtime state & compiled native helpers
+work/
+
+# Secrets & local environment overrides
+.meebit-secrets.json
+.env
+.env.*
+!.env.example
+
+# OS, build & dependency artifacts
+.DS_Store
+node_modules/
+.cache/
+dist/
+*.log
+*.mp4
+*.mov
+*.pem
+*.key
+
+# NOTE: assets/ is intentionally NOT ignored so the 4 bundled compressed
+# Meebit GLBs (~2.0 MB total) ship directly in the repository with zero CDN fetches.

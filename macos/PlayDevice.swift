@@ -87,6 +87,11 @@ func emit(_ obj: [String: Any]) {
 }
 
 func playFile(_ path: String, id: String?) {
+    defer {
+        if id != nil {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
     do {
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         let fmt = file.processingFormat
@@ -112,7 +117,6 @@ func playFile(_ path: String, id: String?) {
         if let id = id {
             player.scheduleBuffer(stereoBuf, completionCallbackType: .dataPlayedBack) { _ in
                 emit(["id": id, "done": true])
-                try? FileManager.default.removeItem(atPath: path)
             }
         } else {
             let sem = DispatchSemaphore(value: 0)

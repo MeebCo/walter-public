@@ -252,10 +252,11 @@ function serve(port,opts={}){
   let host=bindHost+':'+boundPort, origin='http://'+host
   const extraOrigins=Array.isArray(opts.allowedOrigins)&&opts.allowedOrigins.length?opts.allowedOrigins:null
   const buildAllowed=()=>{
-    const allowedOriginSet=extraOrigins?new Set([origin,...extraOrigins]):null
-    const allowedHostSet=allowedOriginSet
-      ? new Set([host,...[...allowedOriginSet].map(o=>{try{return new URL(o).host}catch{return ''}}).filter(Boolean)])
-      : null
+    const loopbackOrigins=(bindHost==='127.0.0.1'||bindHost==='localhost')
+      ? [`http://127.0.0.1:${boundPort}`,`http://localhost:${boundPort}`]
+      : [origin]
+    const allowedOriginSet=new Set([...loopbackOrigins,...(extraOrigins||[])])
+    const allowedHostSet=new Set([...allowedOriginSet].map(o=>{try{return new URL(o).host}catch{return ''}}).filter(Boolean))
     return {allowedOriginSet,allowedHostSet}
   }
   let {allowedOriginSet,allowedHostSet}=buildAllowed()
@@ -281,9 +282,9 @@ function serve(port,opts={}){
     const pathname=reqUrl.pathname
     const navigation=req.method==='GET' && pathname==='/' &&
       req.headers['sec-fetch-mode']==='navigate' && req.headers['sec-fetch-dest']==='document'
-    const originAllowed=allowedOriginSet ? (!req.headers.origin||allowedOriginSet.has(req.headers.origin)) : (!req.headers.origin||req.headers.origin===origin)
-    const foreign=!originAllowed || (!allowedOriginSet&&['cross-site','same-site'].includes(req.headers['sec-fetch-site']))
-    const hostOk=allowedHostSet ? allowedHostSet.has(req.headers.host) : (req.headers.host===host)
+    const originAllowed=!req.headers.origin||allowedOriginSet.has(req.headers.origin)
+    const foreign=!originAllowed || (!extraOrigins&&['cross-site','same-site'].includes(req.headers['sec-fetch-site']))
+    const hostOk=allowedHostSet.has(req.headers.host)
     if(!hostOk || (!navigation&&foreign))return send(403,{})
     try {
       const path=req.url
@@ -426,7 +427,7 @@ function serve(port,opts={}){
 
       const contentType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()
       if(req.method!=='POST'||contentType!=='application/json')return send(400,{})
-      const maxJsonBytes=(pathname==='/brain/turn'||pathname==='/codex/turn')?6_000_000:32768
+      const maxJsonBytes=(pathname==='/brain/turn'||pathname==='/codex/turn'||pathname==='/voice/play')?6_000_000:32768
       let body=''
       for await(const chunk of req){body+=chunk;if(body.length>maxJsonBytes)return send(413,{})}
       const data=body?JSON.parse(body):{}
@@ -576,9 +577,10 @@ function serve(port,opts={}){
         return send(202,{ok:true,alert})
       }
       if(pathname==='/act'){
-        if(!valid(data)&&data?.event!=='bell')return send(422,{error:'Unknown move'})
+        const candidate=data?.event==='bell'?data:{onBell:false,...data}
+        if(!valid(candidate)&&candidate?.event!=='bell')return send(422,{error:'Unknown move'})
         if(viewers.size!==1)return send(409,{error:'Open exactly one stage'})
-        const safePlan=data?.event==='bell'?data:{...data,visual:data.visual!==undefined?normalizeVisual(data.visual):undefined}
+        const safePlan=candidate?.event==='bell'?candidate:{...candidate,visual:candidate.visual!==undefined?normalizeVisual(candidate.visual):undefined}
         const id=crypto.randomUUID()
         for(const v of viewers)v.write('data: '+JSON.stringify({id,plan:safePlan})+'\n\n')
         return send(202,{id})

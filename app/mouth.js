@@ -363,7 +363,17 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
       end=start+buffer.duration
       clips.push({player,start,end,mouthCues:mouthCues||[],text})
       if(sinkMode==='coreaudio'&&serverOutputDevice&&encoded){
-        fetch('/voice/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device:serverOutputDevice,audio:encoded})}).catch(()=>{})
+        fetch('/voice/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device:serverOutputDevice,audio:encoded})})
+          .then(async r=>{
+            if(!r.ok){
+              const err=await r.json().catch(()=>({}))
+              throw new Error(err.error||`CoreAudio output failed (HTTP ${r.status}).`)
+            }
+          })
+          .catch(err=>{
+            sinkError=err?.message||'CoreAudio output failed.'
+            onError?.(err)
+          })
       }
     }
     schedule(first,firstText)

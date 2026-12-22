@@ -2,7 +2,7 @@ import {chmod,readFile,readdir,realpath,writeFile} from 'node:fs/promises'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {randomUUID} from 'node:crypto'
-import {join,resolve,relative} from 'node:path'
+import {isAbsolute,join,resolve,relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {valid} from './app/actions.js'
 import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
@@ -89,11 +89,11 @@ export async function writeSecretsFile(patch={},filePath=SECRETS_PATH){
   return {changed}
 }
 
-export async function loadConfig({secretsPath=SECRETS_PATH,envPath=ENV_LOCAL_PATH}={}){
+export async function loadConfig({secretsPath=SECRETS_PATH,envPath=ENV_LOCAL_PATH,env=process.env}={}){
   const [saved,envLocal]=await Promise.all([readSecretsFile(secretsPath),readEnvLocal(envPath)])
   const pick=(prop,fallback='')=>{
     const envName=KEY_TO_ENV[prop]
-    const fromEnv=typeof process.env[envName]==='string'?process.env[envName].trim():''
+    const fromEnv=typeof env?.[envName]==='string'?env[envName].trim():''
     if(fromEnv)return fromEnv
     const fromFile=typeof saved[prop]==='string'?saved[prop].trim():''
     if(fromFile)return fromFile
@@ -160,11 +160,11 @@ export async function safeWorkspacePath(p,root=process.cwd()){
   const realRoot=await realpath(root).catch(()=>resolve(root))
   const full=resolve(realRoot,String(p||'.'))
   const rel=relative(realRoot,full)
-  if(rel.startsWith('..')||rel.includes('\0'))throw new Error('Path must stay inside the active project workspace.')
+  if(rel.startsWith('..')||isAbsolute(rel)||/^[a-zA-Z]:/.test(rel)||rel.includes('\0'))throw new Error('Path must stay inside the active project workspace.')
   if(isSecretPath(rel))throw new Error('Secret files cannot be read.')
   const realTarget=await realpath(full).catch(()=>full)
   const realRel=relative(realRoot,realTarget)
-  if(realRel.startsWith('..')||realRel.includes('\0'))throw new Error('Symlink points outside the active project workspace.')
+  if(realRel.startsWith('..')||isAbsolute(realRel)||/^[a-zA-Z]:/.test(realRel)||realRel.includes('\0'))throw new Error('Symlink points outside the active project workspace.')
   if(isSecretPath(realRel))throw new Error('Secret files cannot be read.')
   return {full:realTarget,rel:realRel||'.'}
 }
@@ -378,7 +378,7 @@ const geminiToolDeclarations=[
 ]
 
 export class GeminiBrain {
-  constructor({fetchImpl=fetch,watchers=null,getContext=null,brainId='gemini',modelId=null,label='Gemini',profile=null,secretsPath=SECRETS_PATH}={}){
+  constructor({fetchImpl=fetch,watchers=null,getContext=null,brainId='gemini',modelId=null,label='Gemini',profile=null,secretsPath=SECRETS_PATH,env=process.env}={}){
     this.fetch=fetchImpl
     this.watchers=watchers
     this.getContext=getContext
@@ -386,6 +386,7 @@ export class GeminiBrain {
     this.modelId=modelId
     this.label=label
     this.secretsPath=secretsPath
+    this.env=env
     this.profile={
       buildInstructions:profile?.buildInstructions||buildInstructions,
       replySchema:profile?.replySchema||replySchema,
@@ -398,7 +399,7 @@ export class GeminiBrain {
   }
 
   async resolveConfig(){
-    const cfg=await loadConfig({secretsPath:this.secretsPath})
+    const cfg=await loadConfig({secretsPath:this.secretsPath,env:this.env})
     return {
       apiKey:cfg.geminiApiKey,
       model:this.modelId||cfg.geminiModel||DEFAULT_CONFIG.geminiModel
@@ -610,13 +611,14 @@ export class GeminiBrain {
       const contents=[...(thread.history||[]),{role:'user',parts:userParts}]
       progress(`${this.label} is thinking…`)
 
+      const disableTools=Boolean(state.disableTools||state.meetingMode)
       let finalText=''
       for(let step=0;step<6;step++){
         if(signal?.aborted)throw new Error('Stopped')
         const body={
           systemInstruction:{parts:[{text:instructions+'\n\nIMPORTANT: When you are done with any tool calls, respond with ONLY a single valid JSON object matching this exact schema (no markdown fences):\n'+JSON.stringify(this.profile.replySchema)}]},
           contents,
-          ...(this.profile.toolDeclarations.length?{tools:[{functionDeclarations:this.profile.toolDeclarations}]}:{}),
+          ...(!disableTools&&this.profile.toolDeclarations.length?{tools:[{functionDeclarations:this.profile.toolDeclarations}]}:{}),
           generationConfig:{temperature:0.4}
         }
         const onStreamText=acc=>{

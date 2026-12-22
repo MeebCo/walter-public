@@ -47,7 +47,7 @@ export async function openaiAvailability(opts={}){
 }
 
 export class OpenAIBrain {
-  constructor({fetchImpl=fetch,watchers=null,getContext=null,brainId='openai',modelId=null,baseUrl=null,label='OpenAI / Ollama',profile=null,secretsPath=SECRETS_PATH}={}){
+  constructor({fetchImpl=fetch,watchers=null,getContext=null,brainId='openai',modelId=null,baseUrl=null,label='OpenAI / Ollama',profile=null,secretsPath=SECRETS_PATH,env=process.env}={}){
     this.fetch=fetchImpl
     this.watchers=watchers
     this.getContext=getContext
@@ -56,6 +56,7 @@ export class OpenAIBrain {
     this.baseUrl=baseUrl
     this.label=label
     this.secretsPath=secretsPath
+    this.env=env
     this.profile={
       buildInstructions:profile?.buildInstructions||buildInstructions,
       replySchema:profile?.replySchema||replySchema,
@@ -68,7 +69,7 @@ export class OpenAIBrain {
   }
 
   async resolveConfig(){
-    const cfg=await loadConfig({secretsPath:this.secretsPath})
+    const cfg=await loadConfig({secretsPath:this.secretsPath,env:this.env})
     const baseUrl=(this.baseUrl||cfg.openaiBaseUrl||DEFAULT_CONFIG.openaiBaseUrl).replace(/\/+$/,'')
     return {
       apiKey:cfg.openaiApiKey,
@@ -289,7 +290,7 @@ export class OpenAIBrain {
       progress(`${this.label} is thinking…`)
 
       let useJsonFormat=true
-      let useTools=this.profile.tools.length>0
+      let useTools=!(state.disableTools||state.meetingMode)&&this.profile.tools.length>0
       let finalText=''
       for(let step=0;step<6;step++){
         if(signal?.aborted)throw new Error('Stopped')

@@ -171,7 +171,7 @@ export async function describeMeebit(id,{source='bundled'}={}){
     poseFile=info.poseFile
   }
   const resolvedSource=BUNDLED_IDS.has(id)?'bundled':(source==='bundled'&&glbPath?'local':source)
-  const customName=typeof process.env.MEEBIT_NAME==='string'&&process.env.MEEBIT_NAME.trim()
+  const customName=id===DEFAULT_MEEBIT_ID&&typeof process.env.MEEBIT_NAME==='string'&&process.env.MEEBIT_NAME.trim()
     ? process.env.MEEBIT_NAME.trim()
     : null
   return {
@@ -192,7 +192,8 @@ async function ethCall(to,data,{rpcUrl=process.env.ETH_RPC_URL||DEFAULT_RPC_URL,
   const res=await fetchImpl(rpcUrl,{
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to,data},'latest']})
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to,data},'latest']}),
+    signal:AbortSignal.timeout(10000)
   })
   if(!res.ok)throw new Error(`Ethereum RPC error (${res.status})`)
   const json=await res.json()

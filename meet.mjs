@@ -49,7 +49,10 @@ export function validateMeetUrl(raw){
   }
   if(parsed.protocol!=='https:')return null
   if(parsed.hostname!=='meet.google.com')return null
-  return parsed.toString()
+  if(parsed.username||parsed.password||parsed.port||parsed.search||parsed.hash)return null
+  const m=parsed.pathname.match(/^\/(new|[a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/i)
+  if(!m)return null
+  return `https://meet.google.com/${m[1].toLowerCase()}`
 }
 
 export async function inspectMeetEnv(port=8799){
@@ -126,7 +129,7 @@ async function openMeetWindow(targetUrl){
     return true
   }
   if(process.platform==='win32'){
-    await execFileAsync('cmd.exe',['/c','start','',targetUrl],{timeout:5000}).catch(()=>{})
+    await execFileAsync('rundll32.exe',['url.dll,FileProtocolHandler',targetUrl],{timeout:5000}).catch(()=>{})
     return true
   }
   await execFileAsync('xdg-open',[targetUrl],{timeout:5000}).catch(()=>{})

@@ -153,20 +153,30 @@ export function shutdownVoice(){fastSpeaker.close();stopDevicePlayback()}
 let warmPlayer=null
 let warmDevice=''
 let warmReady=null
+const pendingWavFiles=new Map()
 
 export function isPlayDeviceAvailable(){
   return process.platform==='darwin'&&isExecutableSync(playDeviceBin)
+}
+
+function cleanupPendingWavs(){
+  for(const [id,wavPath] of pendingWavFiles){
+    pendingWavFiles.delete(id)
+    rm(wavPath,{force:true}).catch(()=>{})
+  }
 }
 
 export function stopDevicePlayback(){
   if(warmPlayer?.stdin?.writable){
     try{warmPlayer.stdin.write('{"stop":true}\n')}catch{}
   }
+  cleanupPendingWavs()
 }
 
 function killWarmPlayer(){
   try{warmPlayer?.kill('SIGTERM')}catch{}
   warmPlayer=null;warmDevice='';warmReady=null
+  cleanupPendingWavs()
 }
 
 async function ensureWarmPlayer(device){
@@ -177,6 +187,7 @@ async function ensureWarmPlayer(device){
   warmReady=new Promise((resolve,reject)=>{
     const proc=spawn(playDeviceBin,[device],{stdio:['pipe','pipe','pipe']})
     warmPlayer=proc
+    proc.stderr?.resume()
     let settled=false
     const timer=setTimeout(()=>{
       if(!settled){settled=true;killWarmPlayer();reject(new Error('Warm CoreAudio player timed out'))}
@@ -185,6 +196,13 @@ async function ensureWarmPlayer(device){
       let msg
       try{msg=JSON.parse(line)}catch{return}
       if(msg.ready&&!settled){settled=true;clearTimeout(timer);resolve(true)}
+      if(msg.id&&(msg.done||msg.error)){
+        const wavPath=pendingWavFiles.get(msg.id)
+        if(wavPath){
+          pendingWavFiles.delete(msg.id)
+          rm(wavPath,{force:true}).catch(()=>{})
+        }
+      }
     })
     proc.once('error',err=>{if(!settled){settled=true;clearTimeout(timer);reject(err)};killWarmPlayer()})
     proc.once('exit',()=>{if(!settled){settled=true;clearTimeout(timer);reject(new Error('Warm CoreAudio player exited'))};killWarmPlayer()})
@@ -199,10 +217,17 @@ export async function playToDevice(wavBase64,deviceName){
   const wav=Buffer.from(wavBase64,'base64')
   if(wav.length<44)throw new Error('Empty WAV payload.')
   await ensureWarmPlayer(dev)
-  const wavPath=join(tmpdir(),`meeb-play-${randomUUID().slice(0,8)}.wav`)
-  await writeFile(wavPath,wav)
   const id=randomUUID().slice(0,8)
-  warmPlayer.stdin.write(JSON.stringify({id,wavPath})+'\n')
+  const wavPath=join(tmpdir(),`meeb-play-${id}.wav`)
+  await writeFile(wavPath,wav)
+  pendingWavFiles.set(id,wavPath)
+  try{
+    warmPlayer.stdin.write(JSON.stringify({id,wavPath})+'\n')
+  }catch(err){
+    pendingWavFiles.delete(id)
+    rm(wavPath,{force:true}).catch(()=>{})
+    throw err
+  }
   return {ok:true,device:dev,bytes:wav.length,warm:true}
 }
 

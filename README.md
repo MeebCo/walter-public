@@ -109,7 +109,7 @@ Connect your own Python script, MCP server, webhook, or custom agent over localh
   ```bash
   curl -X POST http://127.0.0.1:8799/act \
     -H 'Content-Type: application/json' \
-    -d '{"moves":["wave","speak"],"line":"Hello from curl!","delivery":"moving"}'
+    -d '{"onBell":false,"moves":["wave","speak"],"line":"Hello from curl!","delivery":"moving"}'
   ```
 - **`GET /observe`** — inspect the current stage state (position, facing, beacon, active character, speech status)
 - **`POST /event`** — trigger a live alert banner and spoken notification (great for CI, build watchers, or test runners)

@@ -239,7 +239,7 @@ export class ClaudeBrain {
     }
   }
 
-  async callClaudeCli({cliBin,systemPrompt,userPrompt,cwd,model,signal,onTextDelta}){
+  async callClaudeCli({cliBin,systemPrompt,userPrompt,cwd,model,signal,onTextDelta,disableTools=false}){
     const args=[
       '-p',
       '--output-format','stream-json',
@@ -250,6 +250,7 @@ export class ClaudeBrain {
       '--no-session-persistence',
       '--system-prompt',systemPrompt
     ]
+    if(disableTools)args.push('--tools','')
     if(model)args.push('--model',model)
 
     return await new Promise((resolve,reject)=>{
@@ -436,6 +437,7 @@ export class ClaudeBrain {
         if(extracted&&extracted.text)turn.onLineDelta?.(extracted.text,extracted.complete)
       }
 
+      const disableTools=Boolean(state.disableTools||state.meetingMode)
       let finalText=''
       if(cfg.transport==='cli'){
         progress(`${this.label} CLI is thinking…`)
@@ -449,7 +451,8 @@ export class ClaudeBrain {
           cwd,
           model:cfg.cliModel,
           signal,
-          onTextDelta:onStreamText
+          onTextDelta:onStreamText,
+          disableTools
         })
       }else{
         const userContent=imageParts.length
@@ -474,7 +477,7 @@ export class ClaudeBrain {
             stream:true,
             system:systemPrompt,
             messages,
-            ...(this.profile.tools.length?{tools:this.profile.tools}:{})
+            ...(!disableTools&&this.profile.tools.length?{tools:this.profile.tools}:{})
           }
           const payload=await this.callAnthropic({apiKey:cfg.apiKey,baseUrl:cfg.baseUrl,body,signal,onTextDelta:onStreamText})
           const content=Array.isArray(payload?.content)?payload.content:[]

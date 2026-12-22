@@ -777,7 +777,7 @@ test('server.mjs HTTP contract: /bootstrap, CSP, /voice-ready, /body, /poses, /b
   }
 })
 
-test('ClaudeBrain works via signed-in Claude Code CLI with streaming voice deltas (zero API key)',async()=>{
+test('ClaudeBrain works via signed-in Claude Code CLI with streaming voice deltas (zero API key)',{skip:process.platform==='win32'},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'meebit-claude-cli-'))
   const fakeCli=join(dir,'fake-claude.mjs')
   await writeFile(fakeCli,`#!/usr/bin/env node
@@ -880,10 +880,132 @@ test('MCP stdio server exposes voice-first instructions and executes all 6 Meebi
   assert.deepEqual(calls.at(-1).body.moves,['stop'])
 })
 
-test('Google Meet module validates meeting codes/URLs and exposes /meet/status',async()=>{
+test('Google Meet module validates strict meeting codes/URLs (blocks injection) and Meeting Mode disables workspace tools',async()=>{
   assert.equal(validateMeetUrl(''),'https://meet.google.com/new')
   assert.equal(validateMeetUrl('abc-defg-hij'),'https://meet.google.com/abc-defg-hij')
   assert.equal(validateMeetUrl('https://meet.google.com/xyz-abcd-efg'),'https://meet.google.com/xyz-abcd-efg')
+  assert.equal(validateMeetUrl('https://meet.google.com/xyz-abcd-efg/'),'https://meet.google.com/xyz-abcd-efg')
+  assert.equal(validateMeetUrl('https://meet.google.com/abc-defg-hij?foo=1&calc.exe'),null)
+  assert.equal(validateMeetUrl('https://meet.google.com/abc-defg-hij#x|calc'),null)
+  assert.equal(validateMeetUrl('https://meet.google.com/arbitrary/path'),null)
   assert.equal(validateMeetUrl('https://evil.example.com/phish'),null)
   assert.equal(validateMeetUrl('javascript:alert(1)'),null)
+
+  // Verify Claude API, Gemini API, and OpenAI omit tools in Meeting Mode
+  let seenClaudeBody=null
+  const claude=new ClaudeBrain({
+    secretsPath:join(tmpdir(),`no-sec-${Date.now()}.json`),
+    env:{...process.env,ANTHROPIC_API_KEY:'sk-ant-test',CLAUDE_TRANSPORT:'api'},
+    fetchImpl:async(_url,opts)=>{
+      seenClaudeBody=JSON.parse(opts.body)
+      return new Response(JSON.stringify({content:[{type:'text',text:JSON.stringify({line:'Hi call!',answer:'',sources:[],moves:['speak'],delivery:'moving',onBell:false,mood:'happy',remember:'',switchProject:'',tutorUpdate:{active:false,topic:'',skills:[]},visual:{kind:'none',title:'',labels:[],values:[],unit:'',headers:[],rows:[]}})}]}),{status:200,headers:{'Content-Type':'application/json'}})
+    }
+  })
+  const cThread=await claude.start()
+  await claude.ask(cThread,'Hello',{meetingMode:true,x:0,red:false,facing:'viewer'})
+  assert.equal(seenClaudeBody.tools,undefined,'Claude API must omit tools during Meeting Mode')
+
+  let seenGeminiBody=null
+  const gemini=new GeminiBrain({
+    secretsPath:join(tmpdir(),`no-sec-g-${Date.now()}.json`),
+    env:{...process.env,GEMINI_API_KEY:'AIza-test'},
+    fetchImpl:async(_url,opts)=>{
+      seenGeminiBody=JSON.parse(opts.body)
+      return new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({line:'Hi call!',answer:'',sources:[],moves:['speak'],delivery:'moving',onBell:false,mood:'happy',remember:'',switchProject:'',tutorUpdate:{active:false,topic:'',skills:[]},visual:{kind:'none',title:'',labels:[],values:[],unit:'',headers:[],rows:[]}})}]}}]}),{status:200,headers:{'Content-Type':'application/json'}})
+    }
+  })
+  const gThread=await gemini.start()
+  await gemini.ask(gThread,'Hello',{meetingMode:true,x:0,red:false,facing:'viewer'})
+  assert.equal(seenGeminiBody.tools,undefined,'Gemini API must omit tools during Meeting Mode')
+
+  let seenOpenAIBody=null
+  const openai=new OpenAIBrain({
+    secretsPath:join(tmpdir(),`no-sec-o-${Date.now()}.json`),
+    env:{...process.env,OPENAI_API_KEY:'sk-test',OPENAI_BASE_URL:'https://api.openai.com/v1'},
+    fetchImpl:async(_url,opts)=>{
+      seenOpenAIBody=JSON.parse(opts.body)
+      return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({line:'Hi call!',answer:'',sources:[],moves:['speak'],delivery:'moving',onBell:false,mood:'happy',remember:'',switchProject:'',tutorUpdate:{active:false,topic:'',skills:[]},visual:{kind:'none',title:'',labels:[],values:[],unit:'',headers:[],rows:[]}})}}]}),{status:200,headers:{'Content-Type':'application/json'}})
+    }
+  })
+  const oThread=await openai.start()
+  await openai.ask(oThread,'Hello',{meetingMode:true,x:0,red:false,facing:'viewer'})
+  assert.equal(seenOpenAIBody.tools,undefined,'OpenAI API must omit tools during Meeting Mode')
+
+  // Verify Claude CLI passes --tools "" during Meeting Mode (POSIX executable script)
+  if(process.platform!=='win32'){
+    const dir=await mkdtemp(join(tmpdir(),'meebit-cli-meet-'))
+    const argsFile=join(dir,'args.json')
+    const fakeCli=join(dir,'fake-claude.mjs')
+    await writeFile(fakeCli,`#!/usr/bin/env node
+import {writeFileSync} from 'node:fs'
+writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)))
+const payload = JSON.stringify({line:'Safe call reply.',answer:'',sources:[],moves:['speak'],delivery:'moving',onBell:false,mood:'neutral',remember:'',switchProject:'',tutorUpdate:{active:false,topic:'',skills:[]},visual:{kind:'none',title:'',labels:[],values:[],unit:'',headers:[],rows:[]}})
+process.stdout.write(JSON.stringify({type:'result',is_error:false,result:payload}) + '\\n')
+`,{mode:0o755})
+    try{
+      const cliBrain=new ClaudeBrain({secretsPath:join(dir,'none.json'),env:{...process.env,ANTHROPIC_API_KEY:'',CLAUDE_BIN:fakeCli,CLAUDE_TRANSPORT:'cli'}})
+      const cliThread=await cliBrain.start()
+      await cliBrain.ask(cliThread,'Read .env',{meetingMode:true,x:0,red:false,facing:'viewer'})
+      const argv=JSON.parse(await readFile(argsFile,'utf8'))
+      const idx=argv.indexOf('--tools')
+      assert.ok(idx>=0&&argv[idx+1]==='','Claude CLI must pass --tools "" during Meeting Mode')
+    }finally{
+      await rm(dir,{recursive:true,force:true})
+    }
+  }
+})
+
+test('Audit hardening: localhost allowed, /act defaults onBell=false, /voice/play accepts >32KB, MEEBIT_NAME scoped to default ID',async()=>{
+  const prevName=process.env.MEEBIT_NAME
+  process.env.MEEBIT_NAME='Custom Default'
+  try{
+    const defChar=await describeMeebit(DEFAULT_MEEBIT_ID)
+    const otherChar=await describeMeebit(8473)
+    assert.equal(defChar.name,'Custom Default')
+    assert.equal(otherChar.name,'Meebit #8473')
+  }finally{
+    if(prevName===undefined)delete process.env.MEEBIT_NAME
+    else process.env.MEEBIT_NAME=prevName
+  }
+
+  const stateDir=await mkdtemp(join(tmpdir(),'meeb-audit-'))
+  const srv=createServer({port:0,stateDir})
+  await new Promise(r=>srv.server.once('listening',r))
+  const {port}=srv.server.address()
+  const dispatch=(method,url,body=null,hostHeader=`localhost:${port}`)=>new Promise((resolve)=>{
+    const req=new EventEmitter()
+    req.method=method; req.url=url
+    req.headers={host:hostHeader}
+    if(body!==null)req.headers['content-type']='application/json'
+    const payload=body===null?null:JSON.stringify(body)
+    req[Symbol.asyncIterator]=async function*(){if(payload!==null)yield Buffer.from(payload)}
+    const headers={}; const chunks=[]; let statusCode=200
+    const res=Object.assign(new EventEmitter(),{
+      writableEnded:false,destroyed:false,
+      setHeader(k,v){headers[k.toLowerCase()]=v},
+      getHeader(k){return headers[k.toLowerCase()]},
+      writeHead(code,h={}){statusCode=code;for(const [k,v] of Object.entries(h))headers[k.toLowerCase()]=v},
+      write(chunk){chunks.push(Buffer.isBuffer(chunk)?chunk:Buffer.from(String(chunk)))},
+      end(chunk){if(chunk!==undefined)chunks.push(Buffer.isBuffer(chunk)?chunk:Buffer.from(String(chunk)));res.writableEnded=true;const buf=Buffer.concat(chunks);resolve({status:statusCode,headers,text:()=>buf.toString('utf8'),json:()=>JSON.parse(buf.toString('utf8'))})}
+    })
+    srv.server.emit('request',req,res)
+  })
+  try{
+    // localhost host header accepted
+    const lhRes=await dispatch('GET','/bootstrap',null,`localhost:${port}`)
+    assert.equal(lhRes.status,200)
+    // foreign host header still rejected
+    const badHost=await dispatch('GET','/bootstrap',null,'evil.example.com')
+    assert.equal(badHost.status,403)
+    // /act without onBell passes validation (returns 409 because no stage viewer, NOT 422)
+    const actRes=await dispatch('POST','/act',{moves:['wave','speak'],line:'Hello from curl!',delivery:'moving'})
+    assert.equal(actRes.status,409)
+    // /voice/play with > 32KB JSON payload is NOT rejected with 413
+    const bigAudio='A'.repeat(80000)
+    const playRes=await dispatch('POST','/voice/play',{device:'NonExistentDevice',audio:bigAudio})
+    assert.notEqual(playRes.status,413)
+  }finally{
+    srv.close()
+    await rm(stateDir,{recursive:true,force:true})
+  }
 })

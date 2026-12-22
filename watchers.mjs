@@ -75,13 +75,14 @@ export class WatcherManager {
     this.onUpdate?.(this.list())
 
     const isWin=process.platform==='win32'
-    const shell=isWin?'cmd.exe':(process.env.SHELL||'/bin/sh')
-    const shellArgs=isWin?['/c',watcher.command]:['-lc',watcher.command]
+    const shell=isWin?(process.env.ComSpec||'cmd.exe'):(process.env.SHELL||'/bin/sh')
+    const shellArgs=isWin?['/d','/s','/c',`"${watcher.command}"`]:['-lc',watcher.command]
 
     const proc=execFile(shell,shellArgs,{
       cwd:watcher.cwd||this.cwd,
       timeout:45000,
-      maxBuffer:262144
+      maxBuffer:262144,
+      windowsVerbatimArguments:isWin
     },(err,stdout,stderr)=>{
       if(!this.items.has(id))return
       watcher.proc=null

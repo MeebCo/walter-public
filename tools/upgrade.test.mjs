@@ -567,10 +567,16 @@ test('isSecretPath and safeWorkspacePath block secret files and symlinks',async(
 
 test('WatcherManager emits failure alert and recovery alert',async()=>{
   const alerts=[]
+  const waitForAlerts=async(expected,timeoutMs=5000)=>{
+    const deadline=Date.now()+timeoutMs
+    while(alerts.length<expected&&Date.now()<deadline){
+      await new Promise(r=>setTimeout(r,25))
+    }
+  }
   const mgr=new WatcherManager({onAlert:a=>alerts.push(a)})
   try{
     const failing=mgr.create({name:'Demo fail',command:'node -e "console.error(\'AssertionError: boom\'); process.exit(1)"',intervalSeconds:0})
-    await new Promise(r=>setTimeout(r,600))
+    await waitForAlerts(1)
     assert.equal(alerts.length,1)
     assert.equal(alerts[0].type,'watcher_failed')
     assert.match(alerts[0].summary,/AssertionError: boom/)
@@ -578,7 +584,7 @@ test('WatcherManager emits failure alert and recovery alert',async()=>{
 
     mgr.items.get(failing.id).command='node -e "console.log(\'ok\')"'
     mgr.runNow(failing.id)
-    await new Promise(r=>setTimeout(r,600))
+    await waitForAlerts(2)
     assert.equal(alerts.length,2)
     assert.equal(alerts[1].type,'watcher_recovered')
     assert.equal(mgr.list()[0].status,'passing')

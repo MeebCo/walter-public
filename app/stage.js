@@ -172,6 +172,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     discussion:null,
     actorLabel:initialLabel
   }
+  const visualImageCache={}
 
   function wrapText(text,x,y,maxW,lineH,maxLines){
     const words=String(text||'').trim().split(/\s+/).filter(Boolean)
@@ -310,6 +311,15 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
           }
         })
         sctx.textAlign='left'
+      }else if(visual.kind==='image'&&visual.src){
+        let img=visualImageCache[visual.src]
+        if(!img){img=new Image();img.src=visual.src;visualImageCache[visual.src]=img}
+        if(img.complete&&img.naturalWidth){
+          const maxW=W-160, maxH=380
+          const scale=Math.min(maxW/img.naturalWidth,maxH/img.naturalHeight)
+          const dw=img.naturalWidth*scale, dh=img.naturalHeight*scale
+          sctx.drawImage(img,(W-dw)/2,148+(maxH-dh)/2,dw,dh)
+        }
       }
       if(discussion?.reply){
         sctx.fillStyle='rgba(255,255,255,0.10)'; sctx.fillRect(42,542,W-84,2)

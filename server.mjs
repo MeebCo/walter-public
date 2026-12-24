@@ -44,7 +44,8 @@ const execute=promisify(execFile)
 const mime={
   '.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
   '.json':'application/json','.glb':'model/gltf-binary','.mjs':'text/javascript',
-  '.wasm':'application/wasm','.onnx':'application/octet-stream'
+  '.wasm':'application/wasm','.onnx':'application/octet-stream',
+  '.png':'image/png','.svg':'image/svg+xml'
 }
 
 export async function isPlannerAvailable(){

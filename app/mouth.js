@@ -179,9 +179,20 @@ export async function unlock(){
     }
   }
   if(audio&&audio.state==='suspended'){try{await audio.resume()}catch{}}
+  armKeepAlive()
   if(sinkMode==='element'&&sinkEl&&sinkEl.paused){
     sinkEl.play().catch(()=>{})
   }
+}
+let keepAlive=null
+function armKeepAlive(){
+  if(!audio||keepAlive)return
+  audio.onstatechange=armKeepAlive
+  if(audio.state!=='running')return
+  keepAlive=audio.createOscillator()
+  keepAlive.frequency.value=17000
+  const g=audio.createGain();g.gain.value=0.004
+  keepAlive.connect(g);g.connect(audio.destination);keepAlive.start()
 }
 
 export function playChime(kind='synth'){
@@ -406,10 +417,14 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
       }
       return heard.join(' ').trim()
     }
+    let lastNow=-1,lastAdvance=performance.now()
     return {
       cue(){
         const now=audio.currentTime
+        if(now!==lastNow){lastNow=now;lastAdvance=performance.now()}
+        else if(audio.state==='suspended')audio.resume().catch(()=>{})
         if(ready&&now>end+.12)return null
+        if(performance.now()-lastAdvance>12000)return null
         const clip=clips.find(c=>now>=c.start&&now<c.end)
         if(!clip)return 'X'
         const t=now-clip.start

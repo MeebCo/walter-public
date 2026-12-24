@@ -3,7 +3,7 @@ import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
 
 export const actions=Object.keys(labels).filter(k=>k!=='stop')
 
-export const visualKinds=['none','clear','bar','line','donut','table','flow']
+export const visualKinds=['none','clear','bar','line','donut','table','flow','image']
 
 export const replySchema={
   type:'object',
@@ -49,13 +49,14 @@ export const replySchema={
       additionalProperties:false,
       required:['kind','title','labels','values','unit','headers','rows'],
       properties:{
-        kind:{type:'string',enum:visualKinds,description:'Use "bar", "line", "donut", "table", or "flow" to draw on the 3D monitor; "none" to leave the monitor as-is; "clear" to clear the monitor.'},
+        kind:{type:'string',enum:visualKinds,description:'Use "bar", "line", "donut", "table", "flow", or "image" to draw on the 3D monitor; "none" to leave the monitor as-is; "clear" to clear the monitor.'},
         title:{type:'string'},
         labels:{type:'array',items:{type:'string'}},
         values:{type:'array',items:{type:'number'}},
         unit:{type:'string'},
         headers:{type:'array',items:{type:'string'}},
-        rows:{type:'array',items:{type:'array',items:{type:'string'}}}
+        rows:{type:'array',items:{type:'array',items:{type:'string'}}},
+        src:{type:'string',description:'For kind "image": a same-origin /-relative path or https URL to the image shown on the monitor.'}
       }
     }
   }
@@ -133,7 +134,8 @@ export function normalizeVisual(rawVisual){
     values:Array.isArray(rawVisual.values)?rawVisual.values.slice(0,8).map(Number).filter(Number.isFinite):[],
     unit:typeof rawVisual.unit==='string'?rawVisual.unit.trim().slice(0,16):'',
     headers:Array.isArray(rawVisual.headers)?rawVisual.headers.slice(0,4).map(x=>String(x).slice(0,32)):[],
-    rows:Array.isArray(rawVisual.rows)?rawVisual.rows.slice(0,6).map(r=>Array.isArray(r)?r.slice(0,4).map(c=>String(c).slice(0,80)):[]):[]
+    rows:Array.isArray(rawVisual.rows)?rawVisual.rows.slice(0,6).map(r=>Array.isArray(r)?r.slice(0,4).map(c=>String(c).slice(0,80)):[]):[],
+    src:vKind==='image'&&typeof rawVisual.src==='string'&&/^(\/|https?:\/\/)/i.test(rawVisual.src.trim())?rawVisual.src.trim().slice(0,240):''
   }
 }
 

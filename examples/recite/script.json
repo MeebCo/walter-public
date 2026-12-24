@@ -1,0 +1,314 @@
+{
+  "intro": {
+    "moves": [
+      "faceDesk"
+    ],
+    "visual": {
+      "kind": "image",
+      "title": "The Investment Society",
+      "src": "/recite-assets/badge.svg"
+    }
+  },
+  "chunks": [
+    {
+      "moves": [
+        "wave",
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "happy",
+      "visual": {
+        "kind": "table",
+        "title": "Major Economic Releases",
+        "headers": [
+          "Release",
+          "Actual",
+          "Exp",
+          "Prior"
+        ],
+        "rows": [
+          [
+            "PPI",
+            "-0.1%",
+            "-0.1%",
+            "+0.1%"
+          ],
+          [
+            "Core PPI",
+            "+0.4%",
+            "+0.2%",
+            "-"
+          ],
+          [
+            "YoY Headline",
+            "+5.7%",
+            "-",
+            "-"
+          ],
+          [
+            "YoY Core",
+            "+4.9%",
+            "-",
+            "-"
+          ]
+        ]
+      },
+      "line": "UTSA Investment Society Weekly Market Outlook. December twenty-first, twenty twenty-six. Let's start with the major economic releases. We received an important inflation indicator on Wednesday: PPI came in at minus zero point one percent, versus minus zero point one percent expected and plus zero point one percent prior, falling from the previous month due to the drop in energy prices. However, the Core PPI came in at plus zero point four percent versus plus zero point two percent expected, higher than expected. The year-over-year increases, five point seven percent headline and four point nine percent core, were both below expectations but continue to stay well above the Fed's two percent target."
+    },
+    {
+      "moves": [
+        "nod",
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "focused",
+      "visual": {
+        "kind": "bar",
+        "title": "Retail Sales",
+        "labels": [
+          "Headline",
+          "Prior",
+          "Ex autos/gas"
+        ],
+        "values": [
+          0,
+          0.3,
+          0.7
+        ],
+        "unit": "%"
+      },
+      "line": "On Wednesday, we received Retail Sales, flat at zero point zero percent versus zero point zero percent expected and plus zero point three percent prior, which looked weak but were strong once the impact of lower gasoline prices is taken out. Excluding autos and gas stations, Retail Sales rose zero point seven percent. Ten of thirteen categories saw increases in November."
+    },
+    {
+      "moves": [
+        "think",
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "curious",
+      "visual": {
+        "kind": "donut",
+        "title": "LEI: 47 of 60 months negative",
+        "labels": [
+          "Negative",
+          "Positive"
+        ],
+        "values": [
+          47,
+          13
+        ],
+        "unit": " mo"
+      },
+      "line": "One index released last week that seems to have lost its significance is the Conference Board's Leading Economic Index, down zero point five percent versus minus zero point one percent expected and minus zero point two percent prior. This index was a good indicator of a recession in the past, but since the two thousand pandemic, it has been negative forty-seven of the past sixty months even though U.S. Real GDP has been very strong."
+    },
+    {
+      "moves": [
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "curious",
+      "visual": {
+        "kind": "flow",
+        "title": "Economic indicator types",
+        "labels": [
+          "Leading",
+          "Coincident",
+          "Lagging"
+        ]
+      },
+      "line": "It is still valuable to understand the components of the leading, coincident and lagging economic indicators to understand what economists believe are the key ratios to watch. However, structural shifts such as the development of AI, and policy shifts such as the huge government deficits even with strong economic growth, have made these indicators much less reliable predictors of future economic growth."
+    },
+    {
+      "moves": [
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "alert",
+      "visual": {
+        "kind": "bar",
+        "title": "Expect 2+ Fed hikes in 2027",
+        "labels": [
+          "Last week",
+          "This week"
+        ],
+        "values": [
+          57.5,
+          78.4
+        ],
+        "unit": "%"
+      },
+      "line": "The higher Core PPI, while below expectations, was another shock to investors on how persistently inflation is remaining well above the Fed's two percent target. There was a noticeable shift to investors' expectations for the Fed in twenty twenty-seven. A large majority, seventy-eight point four percent versus fifty-seven point five percent last week, expect two or more rate increases next year. This week on Wednesday, we get the final key inflation indicator for November, the PCE Price Index, and then things quieten down for the year-end holidays."
+    },
+    {
+      "moves": [
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "happy",
+      "visual": {
+        "kind": "bar",
+        "title": "Weekly Segment Performance",
+        "labels": [
+          "Large-Cap",
+          "Small-Cap",
+          "Growth",
+          "Value",
+          "Nasdaq"
+        ],
+        "values": [
+          5.2,
+          2.9,
+          7.8,
+          2.7,
+          7.3
+        ],
+        "unit": "%"
+      },
+      "line": "Now to U.S. stock markets. U.S. stocks had their best four-day rally through today since April twenty twenty-five. Much of this was investors buying the previous dip, especially to buy tech stocks, moving the S&P 500 Stock Index back into a slight positive return for December. Maybe the Santa Rally really is still on the table! Segment performance for the week: large-cap stocks up five point two percent, small-cap stocks up two point nine percent, growth stocks up seven point eight percent, value stocks up two point seven percent, and the Nasdaq up seven point three percent."
+    },
+    {
+      "moves": [
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "focused",
+      "visual": {
+        "kind": "table",
+        "title": "Largest U.S. Stocks Shift",
+        "headers": [
+          "Fact",
+          "Value"
+        ],
+        "rows": [
+          [
+            "Apple lead",
+            "+$1.4T"
+          ],
+          [
+            "Start-of-yr gap",
+            "-$0.5T"
+          ],
+          [
+            "NVDA/MSFT/GOOGL",
+            "$150M apart"
+          ],
+          [
+            "3 vs highs",
+            "-$4.4T"
+          ],
+          [
+            "NVDA drop share",
+            "~50%"
+          ]
+        ]
+      },
+      "line": "We have seen a huge shift in the largest U.S. stocks, with Apple now the largest by one point four trillion dollars after starting the year half a trillion dollars smaller than Nvidia. Nvidia, Microsoft and Alphabet are all now within one hundred and fifty million dollars of each other's market cap, as those three are now a combined four point four trillion dollars smaller than their recent all-time highs. Nvidia's fall accounted for almost half of the drop in the S&P 500 Stock Index since October sixth."
+    },
+    {
+      "moves": [
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "focused",
+      "visual": {
+        "kind": "bar",
+        "title": "World vs U.S. Stocks",
+        "labels": [
+          "Developed",
+          "Emerging",
+          "US Large"
+        ],
+        "values": [
+          1.1,
+          1.9,
+          5.2
+        ],
+        "unit": "%"
+      },
+      "line": "In world stock markets, developed market stocks, up one point one percent, and emerging market stocks, up one point nine percent, materially underperformed U.S. stocks, as they did not get the same tech-driven rally."
+    },
+    {
+      "moves": [
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "alert",
+      "visual": {
+        "kind": "line",
+        "title": "10-Year Treasury Yield",
+        "labels": [
+          "Prior",
+          "Close"
+        ],
+        "values": [
+          4.85,
+          5.02
+        ],
+        "unit": "%"
+      },
+      "line": "In bonds and rates, bonds sold off sharply last week with the bad inflation report on Wednesday and a growing belief the Fed will be hawkish in twenty twenty-seven. The ten-year U.S. Treasury yield rose seventeen point two basis points, with a closing yield of five point zero two percent, back again above five percent."
+    },
+    {
+      "moves": [
+        "nod",
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "focused",
+      "visual": {
+        "kind": "table",
+        "title": "Key Points (1-3)",
+        "headers": [
+          "#",
+          "Point"
+        ],
+        "rows": [
+          [
+            "1",
+            "Inflation >2% target"
+          ],
+          [
+            "2",
+            "Retail strong ex-gas"
+          ],
+          [
+            "3",
+            "50+ bp hike odds up"
+          ]
+        ]
+      },
+      "line": "Finally, the key points for interview prep from last week's economic and market actions. One, inflation stays consistently above the Fed's two percent target, even with the recent sharp drop in energy prices. Two, retail sales were very strong once the impact of lower gasoline prices is taken out. Three, the probability that the Fed will raise rates fifty or more basis points in twenty twenty-seven shot up from last week."
+    },
+    {
+      "moves": [
+        "bow",
+        "speak"
+      ],
+      "delivery": "moving",
+      "mood": "happy",
+      "visual": {
+        "kind": "table",
+        "title": "Key Points (4-6)",
+        "headers": [
+          "#",
+          "Point"
+        ],
+        "rows": [
+          [
+            "4",
+            "Best rally since Apr"
+          ],
+          [
+            "5",
+            "AAPL +$1.4T lead"
+          ],
+          [
+            "6",
+            "Bond selloff"
+          ]
+        ]
+      },
+      "line": "Four, U.S. stocks staged a strong four-day rally, the best since April twenty twenty-five, as investors did some bottom fishing of recently swooned tech stocks. The rest of the world saw a weaker but still decent week for stocks. Five, Apple is once again the dominant stock in the U.S. market, moving one point four trillion dollars larger than Microsoft, Alphabet and Nvidia, which are now essentially vying for second place. Six, bonds sold off in response to another hot inflation read and growing expectations for a hawkish Fed in twenty twenty-seven. That is the week in review. Thank you."
+    }
+  ]
+}

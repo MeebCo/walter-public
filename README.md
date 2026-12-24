@@ -136,6 +136,9 @@ MEEBIT_ID=8473
 MEEBIT_NAME=Studio Assistant
 ```
 
+### 6. Example: Scripted Recitation Video
+[`examples/recite/`](examples/recite) is a complete narrated-demo recipe: a `script.json` of narration chunks — each paired with its own 3D-monitor chart, table, or image — played back end-to-end so you can record a Meebit presenting a full report. Swap the text, visuals, and voice to make your own; see [`examples/recite/README.md`](examples/recite/README.md).
+
 ---
 
 ## Experimental: Joining Google Meet as a 3D Tile

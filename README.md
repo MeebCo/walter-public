@@ -204,7 +204,7 @@ The Meebit 3D models (`assets/*.glb`) and character artwork remain subject to th
 
 - **You own it.** You may use it commercially and license others to use it under the [Meebits License Terms](https://meebits.com/legal/license).
 - **You have a license from the holder.** Use the Meebit only as that license allows. A holder can hire a creator or license a brand to use their Meebit in a project.
-- **It is explicitly available for public use.** Follow the public-use terms. Public use is **noncommercial only**. It does not authorize ads, sponsorships, brand promotions, paid client work, merchandise, or monetized content — including ads that are free to watch.
+- **It is explicitly available for public use.** *(None published yet.)* MeebCo is preparing a plain-language Builder Licence covering a named cast of company-owned characters. Until published, only ownership or written holder permission authorizes commercial use.
 
 If none of these permissions applies, do not use the Meebit. Downloading a model, animating it with MeebMouth, or modifying it with AI gives you no rights to the artwork.
 

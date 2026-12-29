@@ -2,7 +2,8 @@
 /**
  * Zero-dependency MCP (Model Context Protocol) stdio server for walter-public.
  * Connects Claude Desktop, Claude Code, Cursor, or any MCP client to your live 3D Meebit body.
- * Voice-first by default: encourages speaking replies aloud through the 3D Meebit with lip-sync.
+ * Supports MCP 2026-07-28 (server/discover, explicit version negotiation, cache metadata)
+ * as well as legacy 2024-11-05 / 2025-x clients.
  */
 import {createInterface} from 'node:readline'
 import {pathToFileURL} from 'node:url'
@@ -11,21 +12,33 @@ import {normalizeVisual,visualKinds} from './prompt.mjs'
 
 export const DEFAULT_MEEBIT_URL=(process.env.MEEBIT_URL||`http://127.0.0.1:${process.env.MEEBIT_PORT||8799}`).replace(/\/+$/,'')
 
+export const SUPPORTED_PROTOCOL_VERSIONS=Object.freeze([
+  '2026-07-28',
+  '2025-11-25',
+  '2025-03-26',
+  '2024-11-05',
+])
+
+export const LATEST_PROTOCOL_VERSION=SUPPORTED_PROTOCOL_VERSIONS[0]
+
 export const VOICE_FIRST_INSTRUCTIONS=
   'You are connected to a live 3D Meebit body running locally. Be voice-first by default: whenever the user is chatting with you while the Meebit stage is open, speak your concise natural answer aloud via meebit_speak (with expressive gestures and optional 3D studio monitor charts) unless the user explicitly asks for a silent response. Keep spoken lines conversational and under 960 characters; place longer code or detailed tables in chat text or on the 3D monitor via meebit_visual.'
+
+export const QUIET_INSTRUCTIONS=
+  'You are connected to a live 3D Meebit body running locally. Voice-first mode is disabled (WALTER_VOICE_FIRST=0); only call meebit_speak when the user explicitly asks you to speak aloud.'
 
 const ACTION_NAMES=Object.keys(labels).filter(k=>k!=='stop')
 
 export const MCP_TOOLS=[
   {
     name:'meebit_speak',
-    description:'Voice-first primary tool: speak aloud through the 3D Meebit body with live MeebMouth lip-sync, optional gesture/movement, mood, and optional 3D studio monitor visual. Prefer this tool by default whenever replying to the user.',
+    description:'Voice-first primary tool: speak aloud through the 3D Meebit body with live MeebMouth lip-sync (Human Meebits only), optional gesture/movement, mood, and optional 3D studio monitor visual.',
     inputSchema:{
       type:'object',
       additionalProperties:false,
       required:['line'],
       properties:{
-        line:{type:'string',description:`Natural spoken line to say aloud (1–${speechLimit} chars, no markdown or URLs).`},
+        line:{type:'string',description:`Natural spoken line to say aloud (1-${speechLimit} chars, no markdown or URLs).`},
         move:{type:'string',enum:ACTION_NAMES.filter(m=>m!=='speak'),description:'Optional gesture or movement performed alongside speech (e.g. wave, nod, celebrate, think, shrug, walkDesk).'},
         delivery:{type:'string',enum:['moving','still','sequence'],description:'How motion coordinates with speech (default "moving" for natural pacing).'},
         mood:{type:'string',enum:moods,description:'Expressive posture tone.'},
@@ -47,7 +60,7 @@ export const MCP_TOOLS=[
   },
   {
     name:'meebit_act',
-    description:'Run a custom sequence of up to 8 stage moves (walk, run, face, gestures, beacon toggle, speak) or install a bell reaction rule.',
+    description:'Run a custom sequence of up to 8 stage moves (walk, run, face, gestures, beacon toggle, speak) or install a bell reaction rule. When supplying a spoken line without "speak" in moves, leave at least one slot free (max 7 moves).',
     inputSchema:{
       type:'object',
       additionalProperties:false,
@@ -94,7 +107,7 @@ export const MCP_TOOLS=[
       additionalProperties:false,
       required:['id'],
       properties:{
-        id:{type:'integer',minimum:1,maximum:20000,description:'Meebit token ID (e.g. 5061, 8614, 8473, 14155).'}
+        id:{type:'integer',minimum:1,maximum:20000,description:'Meebit number (e.g. 5061, 8614, 8473, 14155).'}
       }
     }
   },
@@ -105,6 +118,17 @@ export const MCP_TOOLS=[
   }
 ]
 
+function negotiateProtocolVersion(requested){
+  if(typeof requested==='string'&&SUPPORTED_PROTOCOL_VERSIONS.includes(requested)){
+    return requested
+  }
+  return LATEST_PROTOCOL_VERSION
+}
+
+function getInstructions(voiceFirst){
+  return voiceFirst?VOICE_FIRST_INSTRUCTIONS:QUIET_INSTRUCTIONS
+}
+
 async function apiRequest(baseUrl,path,{method='GET',body=null,fetchImpl=fetch}={}){
   const opts={method,headers:{}}
   if(body!==null){
@@ -114,7 +138,7 @@ async function apiRequest(baseUrl,path,{method='GET',body=null,fetchImpl=fetch}=
   const res=await fetchImpl(`${baseUrl}${path}`,opts)
   const data=await res.json().catch(()=>({}))
   if(!res.ok){
-    const hint=res.status===409?' Open the Meebit stage in one browser tab (e.g. http://127.0.0.1:8799) first.':''
+    const hint=res.status===409?` Open the Meebit stage in one browser tab (e.g. ${baseUrl}) first.`:''
     throw new Error((data.error||`Meebit server returned HTTP ${res.status}.`)+hint)
   }
   return data
@@ -179,18 +203,27 @@ async function runTool(name,args={},ctx){
     return await apiRequest(baseUrl,'/act',{method:'POST',body:plan,fetchImpl})
   }
   if(name==='meebit_act'){
-    const moves=Array.isArray(args.moves)?args.moves.filter(m=>ACTION_NAMES.includes(m)).slice(0,8):[]
+    const rawMoves=Array.isArray(args.moves)?args.moves:[]
+    const moves=rawMoves.filter(m=>ACTION_NAMES.includes(m))
     if(!moves.length)throw new Error('Provide at least one valid stage move.')
+    if(moves.length>8)throw new Error('At most 8 stage moves are allowed per call.')
+    const trimmedLine=typeof args.line==='string'?args.line.trim().slice(0,speechLimit):''
+    if(moves.includes('speak')&&!trimmedLine){
+      throw new Error('Include a non-empty "line" when "speak" is in moves.')
+    }
+    if(trimmedLine&&!moves.includes('speak')){
+      if(moves.length>=8){
+        throw new Error('Cannot append "speak" because 8 moves were supplied. Include "speak" explicitly or pass at most 7 moves with "line".')
+      }
+      moves.push('speak')
+    }
     const plan={
       onBell:args.onBell===true,
       moves,
       delivery:['moving','still','sequence'].includes(args.delivery)?args.delivery:'moving',
       mood:moods.includes(args.mood)?args.mood:'neutral'
     }
-    if(typeof args.line==='string'&&args.line.trim()){
-      plan.line=args.line.trim().slice(0,speechLimit)
-      if(!plan.moves.includes('speak')&&plan.moves.length<8)plan.moves.push('speak')
-    }
+    if(trimmedLine)plan.line=trimmedLine
     if(args.visual){
       const vis=normalizeVisual(args.visual)
       if(vis)plan.visual=vis
@@ -200,7 +233,7 @@ async function runTool(name,args={},ctx){
   throw new Error(`Unknown tool: ${name}`)
 }
 
-export async function handleRpcMessage(msg,{baseUrl=DEFAULT_MEEBIT_URL,fetchImpl=fetch}={}){
+export async function handleRpcMessage(msg,{baseUrl=DEFAULT_MEEBIT_URL,fetchImpl=fetch,voiceFirst=process.env.WALTER_VOICE_FIRST!=='0'}={}){
   if(!msg||typeof msg!=='object'||msg.jsonrpc!=='2.0'||typeof msg.method!=='string'){
     return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'Invalid Request'}}
   }
@@ -213,20 +246,41 @@ export async function handleRpcMessage(msg,{baseUrl=DEFAULT_MEEBIT_URL,fetchImpl
   if(method==='ping'){
     return hasId?{jsonrpc:'2.0',id,result:{}}:null
   }
+  if(method==='server/discover'){
+    return {
+      jsonrpc:'2.0',
+      id,
+      result:{
+        protocolVersion:LATEST_PROTOCOL_VERSION,
+        supportedProtocolVersions:[...SUPPORTED_PROTOCOL_VERSIONS],
+        capabilities:{tools:{listChanged:false}},
+        serverInfo:{name:'walter-public-meebit-mcp',version:'0.2.0'},
+        instructions:getInstructions(voiceFirst),
+        _meta:{cache:{ttlSeconds:300,scope:'public'}}
+      }
+    }
+  }
   if(method==='initialize'){
     return {
       jsonrpc:'2.0',
       id,
       result:{
-        protocolVersion:typeof params?.protocolVersion==='string'?params.protocolVersion:'2024-11-05',
-        capabilities:{tools:{}},
-        serverInfo:{name:'walter-public-meebit-mcp',version:'0.1.0'},
-        instructions:VOICE_FIRST_INSTRUCTIONS
+        protocolVersion:negotiateProtocolVersion(params?.protocolVersion),
+        capabilities:{tools:{listChanged:false}},
+        serverInfo:{name:'walter-public-meebit-mcp',version:'0.2.0'},
+        instructions:getInstructions(voiceFirst)
       }
     }
   }
   if(method==='tools/list'){
-    return {jsonrpc:'2.0',id,result:{tools:MCP_TOOLS}}
+    return {
+      jsonrpc:'2.0',
+      id,
+      result:{
+        tools:MCP_TOOLS,
+        _meta:{cache:{ttlSeconds:300,scope:'public'}}
+      }
+    }
   }
   if(method==='tools/call'){
     try{

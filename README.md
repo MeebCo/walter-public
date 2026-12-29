@@ -198,18 +198,18 @@ See **[`MeebCo/meebits-kit`](https://github.com/MeebCo/meebits-kit)** for 122 of
 
 The MIT License covers this repository's code, Bailey's motions (`app/motions/`), and the MeebMouth pose packs (`app/poses-*.json`). Third-party open-source dependencies bundled in `app/vendor/` are MIT-licensed; see [NOTICE](NOTICE) for full attributions.
 
-The Meebit 3D models (`assets/*.glb`) and character artwork remain subject to the [Meebits License Terms](https://meebits.com/legal/license).
+The Meebit 3D models (`assets/*.glb`) and Meebits character artwork are licensed separately from MIT under the **[Meebits Public & Builder License v1.0](LICENSE-ART.md)** ([`https://meebits.com/legal/public-license`](https://meebits.com/legal/public-license)) and, for Meebit holders, the **[Meebits Holder License Terms](https://meebits.com/legal/license)**:
 
-**Unauthorized commercial use of a Meebit is prohibited.** For each Meebit in your project, check which permission applies:
+- **Open Public & Builder Use (up to US$100,000/entity):** Non-holders may integrate Meebits into games, apps, AI agents, agentic worlds, videos, streams, open-source templates, and research up to **US$100,000 in rolling 12-month gross revenue per entity** (aggregating the entity and its affiliates), subject to two hard rules:
+  1. **No corporate-mark infringement:** Do not use MeebCo or Meebits names, logos, or marks as your product, studio, domain, or account name (for example, do not name a project `"The Meebits Game"`). Truthful descriptive credits such as `"Built with Walter"` or `"Features Meebits characters"` are allowed.
+  2. **No monetizing individual Meebits you do not hold:** Do not sell single-Meebit merchandise, paid skins/DLC, raw 3D asset packs, or tokens, and do not adopt a Meebit you do not hold as your product mascot, app icon, or paid spokesperson without holding it or holding written permission from its holder.
+- **Company-Held Safe Harbor (Bundled Cast):** The four bundled treasury models (`#5061`, `#8614`, `#8473`, `#14155`, published in [`https://www.meebco.com/licenses/builder/v1/characters.json`](https://www.meebco.com/licenses/builder/v1/characters.json)) are held by The Meebit Company and cleared as a safe-harbor cast for demos, tutorials, apps, and agent UIs under the Public & Builder License (and third-party holder-owned Meebits carry a 14-day holder notice-and-swap safe harbor).
+- **Commercial Scale Over US$100,000/entity:** Commercial use exceeding US$100,000 in rolling 12-month gross revenue per entity requires written permission from The Meebit Company (`legal@meebco.com`), with a 60-day licensing window and no retroactive royalties on revenue below US$100,000.
+- **Meebit Holders (Unchanged):** Holders retain full personal and uncapped commercial rights to the specific Meebit(s) they hold under the [Meebits Holder License Terms](https://meebits.com/legal/license), including licensing them directly to builders and brands.
 
-- **You own it.** You may use it commercially and license others to use it under the [Meebits License Terms](https://meebits.com/legal/license).
-- **You have a license from the holder.** Use the Meebit only as that license allows. A holder can hire a creator or license a brand to use their Meebit in a project.
-- **It is explicitly available for public use.** *(None published yet.)* MeebCo is preparing a plain-language Builder Licence covering a named cast of company-owned characters. Until published, only ownership or written holder permission authorizes commercial use.
-
-If none of these permissions applies, do not use the Meebit. Downloading a model, animating it with MeebMouth, or modifying it with AI gives you no rights to the artwork.
-
-Meebits and MeebCo SVG logos, wordmarks, and brand marks are trademarks of MeebCo and are **excluded from the MIT License**.
+Meebits and MeebCo SVG logos, wordmarks, and brand marks are trademarks of The Meebit Company (`MeebCo`) and are **excluded from the MIT License**.
 
 ### License
 
-[MIT](LICENSE) — for the code, motions, and MeebMouth poses.
+- [MIT](LICENSE) for the code, motions, and MeebMouth poses.
+- [Meebits Public & Builder License v1.0](LICENSE-ART.md) (`https://meebits.com/legal/public-license`) for Meebit character artwork and bundled GLB models.

@@ -23,5 +23,6 @@ Walter gives any AI agent an interactive 3D Meebit body in your browser with zer
 
 ## Rights Summary
 
-- **MIT License:** Covers repository code, bundled motions (`app/motions/`), and MeebMouth pose packs (`app/poses-*.json`).
-- **Character artwork (separate):** Meebit 3D models (`assets/*.glb`) remain subject to the [Meebits License Terms](https://meebits.com/legal/license). Commercial use of a Meebit requires ownership or permission from its holder.
+- **MIT License (`LICENSE`):** Covers repository code, bundled motions (`app/motions/`), and MeebMouth pose packs (`app/poses-*.json`).
+- **Meebits Public & Builder License v1.0 (`LICENSE-ART.md`, `https://meebits.com/legal/public-license`):** Non-holders may integrate Meebits into games, apps, AI agents, and agentic worlds up to **US$100,000 rolling 12-month gross revenue per entity** (aggregating affiliates), provided they do not infringe MeebCo/Meebits corporate marks (e.g., no `"The Meebits Game"`) and do not monetize individual Meebits they do not hold. The four bundled models (`#5061`, `#8614`, `#8473`, `#14155`) are in the **Company-Held Safe Harbor** (`https://www.meebco.com/licenses/builder/v1/characters.json`). Commercial scale over US$100,000/entity requires written permission from `legal@meebco.com`.
+- **Meebit Holders (`https://meebits.com/legal/license`):** Holders retain full personal and uncapped commercial rights to their own Meebit(s).

@@ -1,6 +1,10 @@
 # Walter
 
-**Walter** is MeebCo's open-source, **voice-first** interactive 3D Meebit interface that runs locally in your browser. Click **Talk** (or type) to speak with a 3D Meebit featuring live MeebMouth lip-sync, expressive gestures, a 3D studio monitor for charts and flow diagrams, workspace watchers, pluggable AI brains (including signed-in **Claude Code CLI** and **Codex CLI**), and a built-in **MCP server** for Claude Desktop and Cursor — with **zero `npm install`**, **zero external CDN fetches**, and **zero API keys required** to start.
+**Walter** is MeebCo's open-source, **voice-first 3D body for AI agents** that runs locally in your browser. Click **Talk** (or type) to speak with a rigged 3D Meebit featuring live MeebMouth lip-sync, expressive gestures, a 3D studio monitor for charts and flow diagrams, workspace watchers, pluggable AI brains (including signed-in **Claude Code CLI**, **Codex CLI**, **Gemini**, **OpenAI**, **Ollama**, and **LM Studio**), and a built-in **MCP server** for Claude Desktop, Claude Code, and Cursor. It requires **zero `npm install`**, **zero external CDN fetches**, and **zero API keys** to start.
+
+> Building multi-agent 3D worlds in Blender, Unreal Engine, Three.js, Godot, or Unity? Use **[Meebits Kit (`MeebCo/meebits-kit`)](https://github.com/MeebCo/meebits-kit)** for 122 official MIT-licensed motions and batch GLB exports.
+> Built with Walter: **[Elliot English Teacher (`MeebCo/elliot-english-teacher`)](https://github.com/MeebCo/elliot-english-teacher)**.
+> Guides: [`AGENTS.md`](AGENTS.md) (for coding agents and MCP clients) and [`llms.txt`](llms.txt) (AI search index).
 
 ---
 
@@ -174,6 +178,19 @@ Each helper builds best-effort using your installed Xcode or Command Line Tools 
 npm test       # Offline unit test suite (zero network, zero API keys)
 npm run smoke  # Live local HTTP smoke check against server.mjs
 ```
+
+---
+
+## FAQ
+
+### How does Walter work as a Ready Player Me alternative for AI agents?
+Ready Player Me shut down its public web platform and runtime APIs. Walter runs 100% locally in your browser with bundled rigged GLB characters (~500 KB average), pre-baked MeebMouth lip-sync pose packs, a built-in MCP server, and zero cloud avatar dependency.
+
+### Can I connect Claude Code, Cursor, or Ollama with no API key?
+Yes. Walter auto-detects signed-in Claude Code CLI and Codex CLI sessions, and supports local OpenAI-compatible servers such as Ollama (`http://127.0.0.1:11434/v1`) and LM Studio (`http://127.0.0.1:1234/v1`) without an API key. The built-in Demo brain works offline right after `npm start`.
+
+### Where can I get more motions or use these characters in Blender, Unreal, Godot, or Unity?
+See **[`MeebCo/meebits-kit`](https://github.com/MeebCo/meebits-kit)** for 122 official MIT-licensed motions, headless Blender rendering, Unreal Engine 5.9 importing, and batch GLB baking.
 
 ---
 

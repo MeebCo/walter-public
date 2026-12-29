@@ -1,0 +1,27 @@
+# Walter (`MeebCo/walter-public`)
+
+> Open-source, local-first, voice-first 3D body for AI agents with live MeebMouth lip sync, pluggable LLM brains (Claude Code, Codex, Gemini, OpenAI, Ollama, LM Studio), a 3D studio monitor, and a built-in zero-dependency MCP server.
+
+Walter gives any AI agent an interactive 3D Meebit body in your browser with zero `npm install`, zero external CDN fetches, and zero API keys required to try the built-in Demo brain.
+
+## Key Links
+
+- [README](https://github.com/MeebCo/walter-public/blob/main/README.md): 5-minute quickstart, MCP setup, Google Meet 2-tile virtual camera guide, and rights.
+- [AGENTS.md](https://github.com/MeebCo/walter-public/blob/main/AGENTS.md): Tool contracts and guidelines for coding agents driving Walter via MCP (`mcp.mjs`) or HTTP (`POST /act`, `GET /observe`).
+- [Meebits Kit (122 motions + Blender/Unreal/glTF)](https://github.com/MeebCo/meebits-kit): Companion toolkit for building agentic worlds across Blender, Unreal Engine, Three.js, Godot, and Unity.
+- [Elliot English Teacher](https://github.com/MeebCo/elliot-english-teacher): Reference voice-only language teacher app built on Walter.
+- [MeebCo Agent Bodies Guide](https://www.meebco.com/agents/): Canonical overview of Meebits as 3D bodies for AI agents.
+
+## Core Facts
+
+- **Requirements:** Node.js `>= 20.10.0` (22 LTS recommended) and a modern browser (macOS, Windows, Linux).
+- **MCP Tools (`mcp.mjs`, stdio, zero dependencies):** `meebit_speak`, `meebit_act`, `meebit_visual`, `meebit_observe`, `meebit_switch`, `meebit_stop`.
+- **Supported AI Brains:** Demo (offline, no key), Claude (signed-in Claude Code CLI or `ANTHROPIC_API_KEY`), Gemini (`GEMINI_API_KEY`), OpenAI-compatible (`/chat/completions` including Ollama and LM Studio with no API key), and Codex CLI.
+- **Bundled Models:** Four treasury Meebits included locally in `assets/` (`#5061`, `#8614`, `#8473`, `#14155`, ~2.0 MB total) with automatic male and female MeebMouth lip-sync pose packs.
+- **HTTP Stage API:** `POST /act`, `GET /observe`, `POST /event` on `http://127.0.0.1:8799`.
+- **Live Calls:** Experimental 2-tile Google Meet setup via OBS Virtual Camera (`/?webcam=1`) and virtual audio cables (BlackHole / VB-Cable) with wake-word gating.
+
+## Rights Summary
+
+- **MIT License:** Covers repository code, bundled motions (`app/motions/`), and MeebMouth pose packs (`app/poses-*.json`).
+- **Character artwork (separate):** Meebit 3D models (`assets/*.glb`) remain subject to the [Meebits License Terms](https://meebits.com/legal/license). Commercial use of a Meebit requires ownership or permission from its holder.

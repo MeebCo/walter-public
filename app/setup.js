@@ -6,8 +6,8 @@ const OPENAI='https://api.openai.com/v1', ROUTER='https://openrouter.ai/api/v1'
 const local=(name,about,missing)=>({name,brain:'openai',test:'openai',local:true,about,missing})
 
 const PRESETS={
-  ollama:local('Ollama','Runs on this computer. Private, free and offline.','Ollama is not running. Install it from ollama.com, run "ollama pull llama3.2" in a terminal, then check again.'),
-  lmstudio:local('LM Studio','Runs on this computer. Private, free and offline.','LM Studio is not running. Open it, load a model, switch on its local server, then check again.'),
+  ollama:local('Ollama','Runs on this computer. No key, no cost.','Ollama is not running. Install it from ollama.com, run "ollama pull llama3.2" in a terminal, then check again.'),
+  lmstudio:local('LM Studio','Runs on this computer. No key, no cost.','LM Studio is not running. Open it, load a model, switch on its local server, then check again.'),
   'claude-cli':{name:'Claude Code',brain:'claude',test:'claude-cli',about:'Uses the Claude Code app you are already signed in to. No key needed.',missing:'Claude Code was not found. Install it from claude.com/claude-code, run "claude" once to sign in, then check again.',optionalModel:true},
   codex:{name:'Codex CLI',brain:'codex',test:'codex',about:'Uses the Codex CLI you are already signed in to. No key needed.',missing:'Codex CLI was not found. Install it, run "codex" once to sign in, then check again.'},
   'claude-api':{name:'Claude API',brain:'claude',test:'claude-api',key:'anthropicApiKey',hint:'sk-ant-…',get:'console.anthropic.com',model:'claude-sonnet-5-6'},

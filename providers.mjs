@@ -113,7 +113,7 @@ export async function testProvider(provider,draft={},{fetchImpl=fetch,run=exec,e
     if(local){
       if(!ids.length)return bad('The local server is running but has no models yet. Download one first, for example: ollama pull llama3.2')
       if(!has)return bad(`The local server is running, but "${model}" is not installed. Installed: ${ids.filter(id=>!NOT_CHAT.test(id)).slice(0,6).join(', ')}.`)
-      return ok(`${model} is installed and ready. Nothing leaves this computer.`)
+      return ok(`${model} is installed and ready. It runs on this computer.`)
     }
     if(ids.length&&!has)return bad(`The key works, but "${model}" is not available to it. Check the model name.`)
     return ok(`Key accepted. ${model} is ready.`)

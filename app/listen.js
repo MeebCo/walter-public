@@ -173,6 +173,12 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
       if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
         end()
         notice('Allow microphone access for this page and try Talk again.')
+      }else if(e.error==='network'||e.error==='language-not-supported'){
+        // These never recover by retrying, so stop and say what to do instead of looping silently.
+        end()
+        notice(e.error==='network'
+          ?'This browser could not reach its speech service. Use Chrome or Edge with internet access, or type below.'
+          :`This browser cannot listen in ${rec.lang}. Try Chrome or Edge, or type below.`)
       }
     }
 

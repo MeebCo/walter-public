@@ -1,5 +1,6 @@
 import {microphone} from './listen.js'
 import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName} from './chat.js'
+import {initSetup,detect,quickConnect,setAgents} from './setup.js'
 import {unlock,prepare,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
 import {stage} from './stage.js'
 import {labels,valid} from './actions.js'
@@ -284,6 +285,9 @@ function renderWatchers(list){
   btn.textContent=failing?`Watch · ${failing}!`:watchersList.length?`Watch · ${watchersList.length}`:'Watch'
   btn.classList.toggle('alert',failing>0)
   btn.classList.toggle('busy',running>0&&!failing)
+  const more=$('#moreBtn')
+  more.classList.toggle('alert',failing>0)
+  more.textContent=failing?`More · ${failing}!`:'More'
 
   const container=$('#watchList')
   if(container){
@@ -479,7 +483,14 @@ const instantMoves=new Map([
   ['turn off the beacon',['redOff']],['beacon off',['redOff']],['turn off the red lamp',['redOff']],['red lamp off',['redOff']],['red off',['redOff']]
 ])
 
+// The starter chips give way to the normal controls as soon as somebody does something.
+function endStarters(){
+  $('#starters').hidden=true
+  delete document.body.dataset.fresh
+}
+
 async function interpret(text,spoken=false,quiet=false){
+  endStarters()
   if(/^(stop|cancel|freeze|halt)[.!]?$/i.test(text))return stop()
   const cleanDirect=text.trim().toLowerCase().replace(/^(?:hey |meebit[, ]+|please |(?:can|could|would) you (?:please )?)+/,'').replace(/[?!.]+$/,'')
   if(instantMoves.has(cleanDirect)){
@@ -620,7 +631,8 @@ async function init(){
     const voiceSelect=$('#voiceSelect')
     voiceSelect.replaceChildren()
     for(const v of boot.voices||['Daniel'])voiceSelect.add(new Option(v,v))
-    const chosenVoice=boot.memory?.voice||boot.voices?.[0]||'Daniel'
+    const voices=boot.voices?.length?boot.voices:['Daniel']
+    const chosenVoice=voices.includes(boot.memory?.voice)?boot.memory.voice:voices[0]
     voiceSelect.value=chosenVoice
     setVoice(chosenVoice)
 
@@ -699,6 +711,45 @@ async function init(){
   $('#meebitsBtn').onclick=()=>$('#meebitsDialog').showModal()
   $('#meebitsDismiss').onclick=()=>$('#meebitsDialog').close()
   $('#meebitsDialog').onclick=e=>{if(e.target===$('#meebitsDialog'))$('#meebitsDialog').close()}
+
+  // Bring your own Meebit: pick a file, or drop it anywhere on the page.
+  const importFile=$('#importFile'),meebitsNotice=$('#meebitsNotice')
+  const guessId=()=>{
+    const id=Number(importFile.files[0]?.name.match(/\d{1,5}/)?.[0])
+    if(id>=1&&id<=20000)$('#importId').value=String(id)
+  }
+  importFile.onchange=guessId
+  const hasFile=e=>[...e.dataTransfer?.types||[]].includes('Files')
+  window.addEventListener('dragover',e=>{if(hasFile(e)){e.preventDefault();document.body.classList.add('dropping')}})
+  window.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('dropping')})
+  window.addEventListener('drop',e=>{
+    document.body.classList.remove('dropping')
+    if(!hasFile(e))return
+    e.preventDefault()
+    const file=e.dataTransfer.files[0]
+    if(!file)return
+    if(!$('#meebitsDialog').open)$('#meebitsDialog').showModal()
+    if(!/\.glb$/i.test(file.name)){meebitsNotice.textContent='Choose a file that ends in .glb.';return}
+    importFile.files=e.dataTransfer.files
+    $('#importId').value=''
+    guessId()
+    if($('#importId').value)$('#importForm').requestSubmit()
+    else{meebitsNotice.textContent='Which Meebit is this? Enter its number, then press Add.';$('#importId').focus()}
+  })
+  $('#importForm').onsubmit=async e=>{
+    e.preventDefault()
+    const file=importFile.files[0],id=Number($('#importId').value)
+    if(!file){meebitsNotice.textContent='Choose a .glb file first.';return}
+    if(!id){meebitsNotice.textContent='Enter the Meebit number.';return}
+    meebitsNotice.textContent=`Adding Meebit #${id}…`
+    try{
+      const r=await fetch(`/meebit/import?id=${id}`,{method:'POST',headers:{'Content-Type':'model/gltf-binary','X-Meebit':'stage'},body:file})
+      const data=await r.json().catch(()=>({}))
+      if(!r.ok)throw Error(data.error||'Could not add that file.')
+      $('#importForm').reset()
+      await switchBody(id,true)
+    }catch(err){meebitsNotice.textContent=err.message}
+  }
 
   $('#saveWalletBtn').onclick=async()=>{
     const addr=$('#walletInput').value.trim()
@@ -997,7 +1048,7 @@ async function init(){
       run({moves:['speak'],onBell:false,line:text});return
     }
     $('#sound').setAttribute('aria-pressed','false');$('#sound').textContent='Voice on'
-    run({moves:['speak'],onBell:false,line:`Hey, I'm ${currentActorLabel()}. Try switching Meebits, asking for a chart, or connecting Claude, Gemini, or OpenAI in Setup.`})
+    run({moves:['speak'],onBell:false,line:`Hey, I'm ${currentActorLabel()}. Try switching Meebits, asking for a chart, or press Connect to add an AI.`})
   }
   input.onkeydown=e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}
@@ -1010,23 +1061,56 @@ async function init(){
   }
   $('#bell').onclick=()=>bell()
   $('#teach').onclick=()=>{input.value='When I ring the bell, turn on the beacon, celebrate, and say Hello, world.';input.focus();input.select()}
+  const setMenu=open=>{
+    $('#moreMenu').hidden=!open
+    $('#moreBtn').setAttribute('aria-expanded',String(open))
+  }
+  $('#moreBtn').onclick=()=>setMenu($('#moreMenu').hidden)
+  $('#moreMenu').addEventListener('click',e=>{if(e.target.closest('button'))setMenu(false)})
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.menuWrap'))setMenu(false)})
   window.onkeydown=e=>{
-    if(e.key==='Escape'&&!$('#history').open&&!$('#review').open&&!$('#watchersDialog').open&&!$('#meebitsDialog').open&&!$('#setupDialog').open&&!$('#meetDialog')?.open)stop()
+    if(e.key!=='Escape'||document.querySelector('dialog[open]'))return
+    if(!$('#moreMenu').hidden){setMenu(false);$('#moreBtn').focus();return}
+    stop()
   }
 
-  status.textContent='Voice-first ready — tap Talk to speak, or type below.';showRule()
-  const bootDefaultBrain=boot?.brains?.defaultBrain||boot?.defaultBrain||'demo'
+  status.textContent='Tap Talk to speak, or type below.';showRule()
+  const bootDefaultBrain=boot?.defaultBrain||boot?.brains?.defaultBrain||'demo'
   initChat(stop,text=>status.textContent=text,{
     onStateChange:updateDesk,
     defaultBrain:bootDefaultBrain,
     brains:boot?.brains||null
   })
 
+  initSetup(text=>status.textContent=text)
+
+  // First visit: offer a few things to try instead of an empty stage.
+  if(!$('#messages article')&&!input.value){
+    document.body.dataset.fresh='true'
+    $('#starters').hidden=false
+    for(const chip of document.querySelectorAll('[data-try]'))chip.onclick=()=>{
+      unlock()
+      if(chip.dataset.try!=='meebit')return interpret(chip.dataset.try)
+      endStarters()
+      const ready=characters.filter(c=>c.available)
+      switchBody(ready[(ready.findIndex(c=>c.id===body.state.bodyId)+1)%ready.length].id)
+    }
+    $('#talk').addEventListener('click',endStarters,{once:true})
+    if(activeBrain()==='demo')detect().then(found=>{
+      const id=['ollama','lmstudio'].find(k=>found[k]?.models?.length)
+      if(!id||$('#starters').hidden)return
+      const chip=Object.assign(document.createElement('button'),{type:'button',className:'primary',textContent:`Use ${id==='ollama'?'Ollama':'LM Studio'}`})
+      chip.onclick=()=>quickConnect(id)
+      $('#starters').append(chip)
+    })
+  }
+
   const stream=new EventSource('/events?v=4')
   stream.onopen=()=>{connection(true);report();updateDesk()}
   stream.onerror=()=>connection(false)
   stream.onmessage=e=>{
     const msg=JSON.parse(e.data)
+    if(msg.type==='agents'){setAgents(msg.agents);return}
     if(msg.type==='watchers'){renderWatchers(msg.watchers);return}
     if(msg.type==='alert'){handleAlert(msg.alert);return}
     if(msg.type==='tutor'&&msg.tutor){renderTutorUI(msg.tutor);return}
@@ -1044,6 +1128,7 @@ async function init(){
       return
     }
     const {id,plan}=msg
+    endStarters()
     if(plan?.event==='bell')bell(id)
     else if(plan){
       if(plan.visual)showVisualCard(plan.visual)

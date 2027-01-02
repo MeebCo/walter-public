@@ -4,6 +4,8 @@
 
 Nothing to install beyond Node. No account or API key needed to try it.
 
+![Walter 3D stage demo showing live lip-sync, 3D studio monitor charts, and Meebit switching](docs/walter-demo.gif)
+
 ## Start in 60 seconds
 
 You need [Node.js](https://nodejs.org) 20.10 or newer.

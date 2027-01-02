@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {labels} from './app/actions.js'
 import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
 
-const defaultPath=join(process.cwd(),'work','memory.json')
+const defaultPath=()=>join(process.cwd(),'work','memory.json')
 const VALID_BRAINS=new Set(['auto','demo','claude','gemini','openai','codex'])
 
 const defaults=()=>({
@@ -21,7 +21,7 @@ const defaults=()=>({
 })
 
 export class MemoryStore {
-  constructor(filePath=defaultPath){
+  constructor(filePath=defaultPath()){
     this.filePath=filePath
     this.data=defaults()
     this.loaded=false

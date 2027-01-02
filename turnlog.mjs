@@ -1,9 +1,9 @@
 import {appendFile,mkdir} from 'node:fs/promises'
 import {dirname,join} from 'node:path'
 
-const defaultLogPath=join(process.cwd(),'work','turns.jsonl')
+const defaultLogPath=()=>join(process.cwd(),'work','turns.jsonl')
 
-export async function appendTurnLog(entry,filePath=defaultLogPath){
+export async function appendTurnLog(entry,filePath=defaultLogPath()){
   try{
     await mkdir(dirname(filePath),{recursive:true})
     const record={

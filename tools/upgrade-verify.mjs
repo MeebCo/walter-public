@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {createServer as createNetServer} from 'node:net'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 
 async function getFreePort(){
   return await new Promise((resolve,reject)=>{
@@ -16,9 +19,11 @@ async function getFreePort(){
 
 const port=process.env.MEEBIT_SMOKE_PORT?Number(process.env.MEEBIT_SMOKE_PORT):await getFreePort()
 const base=`http://127.0.0.1:${port}`
+// Keep the check away from a stage you may have open and from Meebits you added.
+const scratch=await mkdtemp(join(tmpdir(),'walter-smoke-'))
 const server=spawn(process.execPath,['server.mjs'],{
   cwd:process.cwd(),
-  env:{...process.env,MEEBIT_PORT:String(port)},
+  env:{...process.env,MEEBIT_PORT:String(port),MEEBIT_RUNTIME_FILE:join(scratch,'server.json'),MEEBIT_IMPORT_DIR:scratch},
   stdio:['ignore','pipe','pipe']
 })
 
@@ -127,4 +132,5 @@ try{
   console.log('\nAll smoke checks passed!')
 }finally{
   server.kill('SIGTERM')
+  await rm(scratch,{recursive:true,force:true})
 }

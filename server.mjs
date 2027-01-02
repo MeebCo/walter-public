@@ -15,6 +15,7 @@ import {
   describeMeebit,
   authorizeMeebit,
   findGlbPath,
+  importMeebit,
   listLocalDropInIds,
   loadEnvFiles
 } from './meebits.mjs'
@@ -23,10 +24,13 @@ import {access,readFile} from 'node:fs/promises'
 import {constants} from 'node:fs'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {fileURLToPath,pathToFileURL} from 'node:url'
+import {fileURLToPath} from 'node:url'
 import {extname,join} from 'node:path'
 import {valid} from './app/actions.js'
 import {normalizeVisual} from './prompt.mjs'
+import {VERSION,isEntryPoint} from './runtime.mjs'
+import {detectLocal,testProvider} from './providers.mjs'
+import {mcpEntry,snippets} from './connect.mjs'
 
 const ENGINE_ROOT=fileURLToPath(new URL('.',import.meta.url))
 loadEnvFiles(ENGINE_ROOT)
@@ -36,10 +40,16 @@ export {loadEnvFiles}
 const BOOT_ID=crypto.randomUUID()
 const SHARED_APP_DIR=join(ENGINE_ROOT,'app')
 const PLANNER_BIN=join(ENGINE_ROOT,'work','planner')
-const isMain=Boolean(process.argv[1])&&import.meta.url===pathToFileURL(process.argv[1]).href
+const isMain=isEntryPoint(import.meta.url)
 if(isMain)process.chdir(ENGINE_ROOT)
 
 const port=Number(process.env.MEEBIT_PORT||8799)
+const exitHooks=[]
+const agentsSeen=new Map()
+
+const oneStageError=count=>count
+  ?`Open exactly one stage. It is open in ${count} tabs, so close the extras.`
+  :'Open exactly one stage. No browser tab has it open yet.'
 const execute=promisify(execFile)
 const mime={
   '.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
@@ -78,6 +88,19 @@ async function listAuthorizedCharacters(snap){
   })))
 }
 
+const listAgents=()=>[...agentsSeen].map(([name,at])=>({name,at})).sort((a,b)=>b.at-a.at)
+
+// MCP clients send their name so the Connect screen can show who reached the stage.
+function noteAgent(header){
+  const name=String(header||'').replace(/[^\w .@/-]/g,'').trim().slice(0,40)
+  if(!name)return
+  const isNew=!agentsSeen.has(name)
+  if(isNew&&agentsSeen.size>=12)agentsSeen.delete(listAgents().at(-1).name)
+  if(!isNew&&Date.now()-agentsSeen.get(name)<2000)return
+  agentsSeen.set(name,Date.now())
+  broadcast({type:'agents',agents:listAgents()})
+}
+
 const broadcast=payload=>{
   const line='data: '+JSON.stringify(payload)+'\n\n'
   for(const viewers of hubs)for(const v of viewers)v.write(line)
@@ -113,10 +136,11 @@ const bridge=createBridge({
 warmupVoice()
 
 for(const signal of ['SIGINT','SIGTERM']){
-  process.once(signal,()=>{
+  process.once(signal,async()=>{
     watchers.stopAll()
     bridge.closeAll()
     shutdownVoice()
+    await Promise.allSettled(exitHooks.map(fn=>fn()))
     process.exit(0)
   })
 }
@@ -168,11 +192,11 @@ function pureJsQuestionReply(question,state){
     return {moves:['faceRed','speak'],line:`The beacon is currently ${state.red?'on':'off'}.`}
   }
   if(/\b(who are you|what are you|your name|introduce)\b/.test(q)){
-    return {moves:['wave','speak'],line:`I'm your Meebit on stage. Ask me to wave, jump, spin, or connect an AI brain in Setup.`}
+    return {moves:['wave','speak'],line:`I'm your Meebit on stage. Ask me to wave, jump, spin, or connect an AI brain with the Connect button.`}
   }
   return {
     moves:['nod','speak'],
-    line:`I'm in local demo mode. Try asking me to wave, jump, spin, or toggle the beacon—or add an AI key in Setup.`
+    line:`I'm in local demo mode. Try asking me to wave, jump, spin, or toggle the beacon—or add an AI key with the Connect button.`
   }
 }
 
@@ -227,7 +251,7 @@ const planner=async (input,state)=>{
       plan={
         onBell:!!prefix,
         moves:['shrug','speak'],
-        line:line||'Try walking, waving, jumping, spinning, or toggling the beacon—or connect an AI brain in Setup.'
+        line:line||'Try walking, waving, jumping, spinning, or toggling the beacon—or connect an AI brain with the Connect button.'
       }
       return plan
     }
@@ -288,6 +312,7 @@ function serve(port,opts={}){
     if(!hostOk || (!navigation&&foreign))return send(403,{})
     try {
       const path=req.url
+      noteAgent(req.headers['x-meebit-client'])
       if(customRoutes){
         const handled=await customRoutes(req,res,{pathname,reqUrl,send,origin:reqOrigin,bridge:activeBridge,memory:activeMemory,broadcast:localBroadcast})
         if(handled)return
@@ -295,6 +320,7 @@ function serve(port,opts={}){
       if(pathname==='/transcribe')return customTranscribe?await customTranscribe(req,res,send,reqOrigin):await transcribe(req,res,send,reqOrigin)
 
       if(req.method==='GET'){
+        if(pathname==='/health')return send(200,{ok:true,app:'walter',version:VERSION,viewers:viewers.size})
         if(pathname==='/voice-ready'){
           if(customTranscribe)return send(200,{pcm16:true,provider:'custom',browserFallback:true})
           const pcm16=await isServerSttAvailable()
@@ -321,7 +347,7 @@ function serve(port,opts={}){
             watchers:activeWatchers.list(),
             voices,
             brains,
-            defaultBrain:profileDefaultBrain||brains?.defaultBrain||'demo',
+            defaultBrain:profileDefaultBrain||(brains?.[snap.brain]?.available?snap.brain:brains?.defaultBrain)||'demo',
             capabilities:{
               serverTts:customSpeak?true:isServerTtsAvailable(),
               serverStt,
@@ -330,6 +356,11 @@ function serve(port,opts={}){
             projects:projCtx.projects,
             activeProject:projCtx.project
           })
+        }
+        if(pathname==='/setup/detect')return send(200,await detectLocal())
+        if(pathname==='/connect/info'){
+          const entry=mcpEntry()
+          return send(200,{root:ENGINE_ROOT,url:origin,cli:join(ENGINE_ROOT,'cli.mjs'),platform:process.platform,snippets:snippets(entry),agents:listAgents()})
         }
         if(pathname==='/projects'){
           const snap=await activeMemory.snapshot()
@@ -425,6 +456,19 @@ function serve(port,opts={}){
         return send(404,{})
       }
 
+      if(req.method==='POST'&&pathname==='/meebit/import'){
+        if(req.headers['x-meebit']!=='stage')return send(403,{error:'Add Meebits from the Walter app.'})
+        const chunks=[]
+        let size=0
+        for await(const chunk of req){
+          size+=chunk.length
+          if(size>40_000_000)return send(413,{error:'That file is larger than 40 MB.'})
+          chunks.push(chunk)
+        }
+        const result=await importMeebit(reqUrl.searchParams.get('id'),Buffer.concat(chunks))
+        return send(result.ok?200:result.status,result)
+      }
+
       const contentType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()
       if(req.method!=='POST'||contentType!=='application/json')return send(400,{})
       const maxJsonBytes=(pathname==='/brain/turn'||pathname==='/codex/turn'||pathname==='/voice/play')?6_000_000:32768
@@ -432,6 +476,7 @@ function serve(port,opts={}){
       for await(const chunk of req){body+=chunk;if(body.length>maxJsonBytes)return send(413,{})}
       const data=body?JSON.parse(body):{}
 
+      if(pathname==='/setup/test')return send(200,await testProvider(String(data.provider||''),data))
       if(pathname==='/setup'||pathname==='/brain/config'){
         try{
           if(typeof activeBridge.saveConfig==='function'){
@@ -524,6 +569,8 @@ function serve(port,opts={}){
         if(typeof data.text==='string')await activeMemory.addMemory(data.text,data.brain||'user')
         if(data.bellRule)await activeMemory.setBellRule(data.bellRule)
         const prefs={...data}
+        // Beside a memory, `brain` says who added it. It is not a choice of brain.
+        if(typeof data.text==='string')delete prefs.brain
         if(prefs.characterId!==undefined){
           const cur=await activeMemory.snapshot()
           const auth=await authorizeMeebit(prefs.characterId,{wallet:cur.wallet,ownedIds:cur.ownedIds})
@@ -557,10 +604,11 @@ function serve(port,opts={}){
         if(!updated)return send(404,{error:'Watcher not found or already running'})
         return send(200,{watcher:updated,watchers:activeWatchers.list()})
       }
+      if(pathname==='/agents/hello')return send(200,{ok:true})
       if(pathname==='/event'){
         const type=String(data.type||'alert').slice(0,40)
         if(type==='bell'){
-          if(viewers.size!==1)return send(409,{error:'Open exactly one stage'})
+          if(viewers.size!==1)return send(409,{error:oneStageError(viewers.size)})
           const id=crypto.randomUUID()
           for(const v of viewers)v.write('data: '+JSON.stringify({id,plan:{event:'bell'}})+'\n\n')
           return send(202,{id})
@@ -579,7 +627,7 @@ function serve(port,opts={}){
       if(pathname==='/act'){
         const candidate=data?.event==='bell'?data:{onBell:false,...data}
         if(!valid(candidate)&&candidate?.event!=='bell')return send(422,{error:'Unknown move'})
-        if(viewers.size!==1)return send(409,{error:'Open exactly one stage'})
+        if(viewers.size!==1)return send(409,{error:oneStageError(viewers.size)})
         const safePlan=candidate?.event==='bell'?candidate:{...candidate,visual:candidate.visual!==undefined?normalizeVisual(candidate.visual):undefined}
         const id=crypto.randomUUID()
         for(const v of viewers)v.write('data: '+JSON.stringify({id,plan:safePlan})+'\n\n')
@@ -613,7 +661,7 @@ function serve(port,opts={}){
           return send(200,{
             onBell:false,
             moves:['shrug','speak'],
-            line:'Try asking me to wave, jump, spin, or toggle the beacon—or connect an AI brain in Setup.'
+            line:'Try asking me to wave, jump, spin, or toggle the beacon—or connect an AI brain with the Connect button.'
           })
         }finally{pending--}
       }
@@ -632,7 +680,7 @@ function serve(port,opts={}){
       origin='http://'+host
       ;({allowedOriginSet,allowedHostSet}=buildAllowed())
     }
-    console.log(origin)
+    if(!opts.quiet)console.log(origin)
   })
   return {server,bridge:activeBridge,memory:activeMemory,close:()=>{server.close();activeBridge.closeAll()}}
 }
@@ -659,6 +707,28 @@ export function createServer({port:customPort=port,optional=false,appDir=null,st
   return serve(customPort,{optional})
 }
 
+// Used by start.mjs for `npm start` and the CLI: waits for the port and reports what is ready.
+export async function runStage(stagePort){
+  const stage=serve(stagePort,{quiet:true})
+  await new Promise((resolve,reject)=>{
+    stage.server.once('listening',resolve)
+    stage.server.once('error',reject)
+  })
+  const bound=stage.server.address().port
+  return {
+    ...stage,
+    port:bound,
+    url:`http://127.0.0.1:${bound}`,
+    onExit:fn=>exitHooks.push(fn),
+    summary:async()=>{
+      const brains=await bridge.statusInfo()
+      const saved=(await memory.snapshot()).brain
+      return {brains,defaultBrain:brains[saved]?.available?saved:brains.defaultBrain}
+    }
+  }
+}
+
 if(isMain){
-  serve(port)
+  // Not awaited: start.mjs imports this module, so waiting here would deadlock.
+  import('./start.mjs').then(m=>m.startStage())
 }

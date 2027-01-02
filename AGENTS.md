@@ -4,23 +4,35 @@ This file documents how MCP clients and coding agents (Claude Code, Claude Deskt
 
 ## 1. Connect via Zero-Dependency MCP Server
 
-Keep the local stage open in one visible browser tab (`npm start`, default `http://127.0.0.1:8799`), then attach `mcp.mjs`:
+```bash
+npm run open                 # start the stage and open it in a browser tab
+npm run connect              # add Walter to Claude Code, Claude Desktop, Cursor and Codex
+```
+
+`connect` previews every change, asks first, and backs up settings files. Run by an agent with no terminal prompt, it only previews unless you pass `--yes`, so show the user the preview before doing that. Useful flags: `--claude-code`, `--claude-desktop`, `--cursor`, `--codex`, `--dry-run`, `--print`, `--autostart`.
+
+By hand, for Claude Code:
 
 ```bash
-claude mcp add meebit -- node /absolute/path/to/walter-public/mcp.mjs
+claude mcp add -s user meebit -- node /absolute/path/to/walter-public/mcp.mjs
 ```
+
+For other clients:
 
 ```json
 {
   "mcpServers": {
     "meebit": {
       "command": "node",
-      "args": ["/absolute/path/to/walter-public/mcp.mjs"],
-      "env": { "MEEBIT_URL": "http://127.0.0.1:8799" }
+      "args": ["/absolute/path/to/walter-public/mcp.mjs"]
     }
   }
 }
 ```
+
+`mcp.mjs` finds the running stage by itself, on any port. Set `MEEBIT_URL` only to use a fixed address. If the stage is off, tools return the exact command to start it. With `--autostart` (or `WALTER_AUTOSTART=1`), the first tool call starts the stage and opens the browser, and the stage closes when the MCP session ends.
+
+If something does not work, run `node cli.mjs doctor --json`.
 
 ## 2. Exposed MCP Tools
 
@@ -38,6 +50,9 @@ claude mcp add meebit -- node /absolute/path/to/walter-public/mcp.mjs
 - `POST http://127.0.0.1:8799/act`: `{"onBell":false,"moves":["wave","speak"],"line":"Hello","delivery":"moving"}`
 - `GET http://127.0.0.1:8799/observe`: latest stage state
 - `POST http://127.0.0.1:8799/event`: live alert banner and spoken notification
+- `GET http://127.0.0.1:8799/health`: `{"app":"walter","viewers":1}`; `viewers` must be exactly 1 for `/act`
+
+The default port is 8799. If it was busy, Walter prints the address it used instead. Small working scripts: `examples/stage.mjs` and `examples/stage.py`.
 
 ## 4. Extending Motions or Worlds
 

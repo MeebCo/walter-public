@@ -5,9 +5,10 @@ import {randomUUID} from 'node:crypto'
 import {isAbsolute,join,resolve,relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {valid} from './app/actions.js'
-import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
+import {DEFAULT_MEEBIT_ID,fileEnvKeys} from './meebits.mjs'
 import {actions,replySchema,buildInstructions,normalizeReply,extractStreamingLine} from './prompt.mjs'
 import {recordWeb,citedPages} from './sources.mjs'
+import {explainError,fetchOrExplain} from './errors.mjs'
 
 const exec=promisify(execFile)
 const ENGINE_ROOT=fileURLToPath(new URL('.',import.meta.url))
@@ -15,10 +16,17 @@ export const SECRETS_PATH=join(ENGINE_ROOT,'.meebit-secrets.json')
 const ENV_LOCAL_PATH=join(ENGINE_ROOT,'.env.local')
 
 export const DEFAULT_CONFIG={
-  anthropicModel:'claude-sonnet-4-5',
+  anthropicModel:'claude-sonnet-5-6',
   anthropicBaseUrl:'https://api.anthropic.com',
-  geminiModel:'gemini-2.5-flash',
+  geminiModel:'gemini-3.5-flash-lite',
   openaiBaseUrl:'https://api.openai.com/v1',
+  openaiModel:'gpt-6-luna'
+}
+
+// Earlier versions of .env.example set these. They are retired or about to be, so a copied file should not pin them.
+const OLD_TEMPLATE_MODELS={
+  anthropicModel:'claude-sonnet-4-5',
+  geminiModel:'gemini-2.5-flash',
   openaiModel:'gpt-4o-mini'
 }
 
@@ -26,6 +34,7 @@ const KEY_TO_ENV={
   anthropicApiKey:'ANTHROPIC_API_KEY',
   anthropicModel:'ANTHROPIC_MODEL',
   anthropicBaseUrl:'ANTHROPIC_BASE_URL',
+  claudeTransport:'CLAUDE_TRANSPORT',
   geminiApiKey:'GEMINI_API_KEY',
   geminiModel:'GEMINI_MODEL',
   openaiApiKey:'OPENAI_API_KEY',
@@ -71,13 +80,36 @@ export async function readSecretsFile(filePath=SECRETS_PATH){
   }catch{return {}}
 }
 
-export async function writeSecretsFile(patch={},filePath=SECRETS_PATH){
+const originOf=url=>{try{return new URL(url).origin}catch{return ''}}
+const OPENAI_ORIGIN=originOf(DEFAULT_CONFIG.openaiBaseUrl)
+
+// A key belongs to the address it was saved for. Switching address parks the key instead of sending it somewhere new.
+function moveOpenAIKey(current,fromUrl,toUrl){
+  const from=originOf(fromUrl),to=originOf(toUrl)
+  if(!from||!to||from===to)return
+  const parked={...current.openaiKeysByOrigin}
+  if(current.openaiApiKey)parked[from]=current.openaiApiKey
+  if(parked[to])current.openaiApiKey=parked[to]
+  else delete current.openaiApiKey
+  delete parked[to]
+  if(Object.keys(parked).length)current.openaiKeysByOrigin=parked
+  else delete current.openaiKeysByOrigin
+}
+
+export async function writeSecretsFile(patch={},filePath=SECRETS_PATH,{previousOpenaiBaseUrl=''}={}){
   const current=await readSecretsFile(filePath)
   const changed=[]
+  const next={}
   for(const key of Object.keys(KEY_TO_ENV)){
     if(typeof patch?.[key]!=='string')continue
     let val=patch[key].trim()
     if(key.endsWith('BaseUrl')&&val)val=normalizeBaseUrl(val)
+    next[key]=val
+  }
+  if(next.openaiBaseUrl!==undefined){
+    moveOpenAIKey(current,previousOpenaiBaseUrl||current.openaiBaseUrl||DEFAULT_CONFIG.openaiBaseUrl,next.openaiBaseUrl||DEFAULT_CONFIG.openaiBaseUrl)
+  }
+  for(const [key,val] of Object.entries(next)){
     if(val)current[key]=val
     else delete current[key]
     changed.push(key)
@@ -89,33 +121,56 @@ export async function writeSecretsFile(patch={},filePath=SECRETS_PATH){
   return {changed}
 }
 
+// Order: shell environment, then what you saved in the app, then .env files, then defaults.
 export async function loadConfig({secretsPath=SECRETS_PATH,envPath=ENV_LOCAL_PATH,env=process.env}={}){
   const [saved,envLocal]=await Promise.all([readSecretsFile(secretsPath),readEnvLocal(envPath)])
-  const pick=(prop,fallback='')=>{
+  const clean=v=>typeof v==='string'?v.trim():''
+  const find=prop=>{
     const envName=KEY_TO_ENV[prop]
-    const fromEnv=typeof env?.[envName]==='string'?env[envName].trim():''
-    if(fromEnv)return fromEnv
-    const fromFile=typeof saved[prop]==='string'?saved[prop].trim():''
-    if(fromFile)return fromFile
-    const fromDotEnv=typeof envLocal[envName]==='string'?envLocal[envName].trim():''
-    if(fromDotEnv)return fromDotEnv
-    return fallback
+    const live=clean(env?.[envName])
+    const fromFile=env===process.env&&fileEnvKeys.has(envName)
+    if(live&&!fromFile)return {value:live,from:'shell'}
+    const stored=clean(saved[prop])
+    if(stored)return {value:stored,from:'saved'}
+    const dotenv=(fromFile&&live)||clean(envLocal[envName])
+    if(dotenv&&dotenv!==OLD_TEMPLATE_MODELS[prop])return {value:dotenv,from:'file'}
+    return {value:'',from:''}
   }
+  const pick=(prop,fallback='')=>find(prop).value||fallback
   const safeUrl=(val,fallback)=>{try{return normalizeBaseUrl(val,fallback)}catch{return fallback}}
+  const base=find('openaiBaseUrl'),key=find('openaiApiKey')
+  const openaiBaseUrl=safeUrl(base.value||DEFAULT_CONFIG.openaiBaseUrl,DEFAULT_CONFIG.openaiBaseUrl)
+  // An OPENAI_API_KEY from the environment was not meant for another address chosen later in the app.
+  const keyBelongs=key.from==='saved'||base.from!=='saved'||originOf(openaiBaseUrl)===OPENAI_ORIGIN
+  const transport=pick('claudeTransport','auto').toLowerCase()
   return {
     anthropicApiKey:pick('anthropicApiKey',''),
     anthropicModel:pick('anthropicModel',DEFAULT_CONFIG.anthropicModel),
+    anthropicModelChosen:!!find('anthropicModel').value,
     anthropicBaseUrl:safeUrl(pick('anthropicBaseUrl',DEFAULT_CONFIG.anthropicBaseUrl),DEFAULT_CONFIG.anthropicBaseUrl),
+    claudeTransport:['cli','api'].includes(transport)?transport:'auto',
     geminiApiKey:pick('geminiApiKey',''),
     geminiModel:pick('geminiModel',DEFAULT_CONFIG.geminiModel),
-    openaiApiKey:pick('openaiApiKey',''),
-    openaiBaseUrl:safeUrl(pick('openaiBaseUrl',DEFAULT_CONFIG.openaiBaseUrl),DEFAULT_CONFIG.openaiBaseUrl),
+    openaiApiKey:keyBelongs?key.value:'',
+    openaiBaseUrl,
     openaiModel:pick('openaiModel',DEFAULT_CONFIG.openaiModel)
   }
 }
 
+// The key that may be used with an address before that address is saved.
+export async function keyForBaseUrl(baseUrl,opts={}){
+  const origin=originOf(baseUrl)
+  const [cfg,saved]=await Promise.all([loadConfig(opts),readSecretsFile(opts.secretsPath)])
+  if(origin&&origin===originOf(cfg.openaiBaseUrl)&&cfg.openaiApiKey)return cfg.openaiApiKey
+  const parked=saved.openaiKeysByOrigin?.[origin]
+  if(parked)return parked
+  const env=opts.env||process.env
+  return origin===OPENAI_ORIGIN&&!String(env.OPENAI_BASE_URL||'').trim()?String(env.OPENAI_API_KEY||'').trim():''
+}
+
 export async function saveConfig(patch={},opts={}){
-  const {changed}=await writeSecretsFile(patch,opts.secretsPath)
+  const before=await loadConfig(opts)
+  const {changed}=await writeSecretsFile(patch,opts.secretsPath,{previousOpenaiBaseUrl:before.openaiBaseUrl})
   const cfg=await loadConfig(opts)
   return {
     ok:true,
@@ -410,7 +465,7 @@ export class GeminiBrain {
     const ctx=this.getContext?await this.getContext():{project:{name:'workspace',path:process.cwd()}}
     const {apiKey,model}=await this.resolveConfig()
     if(!apiKey){
-      throw new Error(`${this.label} needs a GEMINI_API_KEY. Open Setup to add your Google AI Studio key.`)
+      throw new Error(`${this.label} needs a GEMINI_API_KEY. Press Connect to add your Google AI Studio key.`)
     }
     const cwd=ctx.project?.path||process.cwd()
     return {
@@ -435,20 +490,21 @@ export class GeminiBrain {
   async callGeminiApi(apiKey,model,body,signal){
     const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
     const reqSignal=requestTimeoutSignal(signal,45000)
+    const about={name:'Gemini',baseUrl:'https://generativelanguage.googleapis.com',model}
     for(let attempt=0;attempt<2;attempt++){
-      const response=await this.fetch(url,{
+      const response=await fetchOrExplain(this.fetch,url,{
         method:'POST',
         headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
         body:JSON.stringify(body),
         signal:reqSignal
-      })
+      },{...about,signal})
       const payload=await response.json().catch(()=>({}))
       if(response.ok)return payload
       if(response.status===503&&attempt===0&&!signal?.aborted){
         await new Promise(r=>setTimeout(r,400))
         continue
       }
-      const err=new Error(payload?.error?.message||`Gemini API returned HTTP ${response.status}.`)
+      const err=new Error(explainError({...about,status:response.status,message:payload?.error?.message}))
       err.status=response.status
       throw err
     }
@@ -457,20 +513,21 @@ export class GeminiBrain {
   async callGeminiStream(apiKey,model,body,signal,onTextDelta){
     const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`
     const reqSignal=requestTimeoutSignal(signal,45000)
+    const about={name:'Gemini',baseUrl:'https://generativelanguage.googleapis.com',model}
     for(let attempt=0;attempt<2;attempt++){
-      const response=await this.fetch(url,{
+      const response=await fetchOrExplain(this.fetch,url,{
         method:'POST',
         headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
         body:JSON.stringify(body),
         signal:reqSignal
-      })
+      },{...about,signal})
       if(!response.ok){
         const payload=await response.json().catch(()=>({}))
         if(response.status===503&&attempt===0&&!signal?.aborted){
           await new Promise(r=>setTimeout(r,400))
           continue
         }
-        const err=new Error(payload?.error?.message||`Gemini API returned HTTP ${response.status}.`)
+        const err=new Error(explainError({...about,status:response.status,message:payload?.error?.message}))
         err.status=response.status
         throw err
       }
@@ -514,7 +571,7 @@ export class GeminiBrain {
     const {apiKey,model}=await this.resolveConfig()
     if(!apiKey)throw new Error(`${this.label} oneShot requires a GEMINI_API_KEY.`)
     const sysText=instructions+(schema?'\n\nRespond with ONLY a single valid JSON object matching this schema (no markdown fences):\n'+JSON.stringify(schema):'')
-    const generationConfig={temperature:0.2}
+    const generationConfig={}
     if(schema)generationConfig.responseMimeType='application/json'
     const body={
       systemInstruction:{parts:[{text:sysText}]},
@@ -532,7 +589,7 @@ export class GeminiBrain {
     const payload=await this.callGeminiApi(apiKey,model,{
       contents:[{role:'user',parts:[{text:`Search the web and summarize verified, up-to-date facts for: ${query}`}]}],
       tools:[{googleSearch:{}}],
-      generationConfig:{temperature:0.2}
+      generationConfig:{}
     },signal)
     const candidate=payload?.candidates?.[0]
     const chunks=candidate?.groundingMetadata?.groundingChunks||[]
@@ -563,7 +620,7 @@ export class GeminiBrain {
     try{
       if(signal?.aborted)throw new Error('Stopped')
       const {apiKey,model}=await this.resolveConfig()
-      if(!apiKey)throw new Error(`${this.label} is not configured yet. Open Setup to add a GEMINI_API_KEY.`)
+      if(!apiKey)throw new Error(`${this.label} is not configured yet. Press Connect to add a GEMINI_API_KEY.`)
       thread.model=model
 
       const fallbackId=DEFAULT_MEEBIT_ID
@@ -619,7 +676,7 @@ export class GeminiBrain {
           systemInstruction:{parts:[{text:instructions+'\n\nIMPORTANT: When you are done with any tool calls, respond with ONLY a single valid JSON object matching this exact schema (no markdown fences):\n'+JSON.stringify(this.profile.replySchema)}]},
           contents,
           ...(!disableTools&&this.profile.toolDeclarations.length?{tools:[{functionDeclarations:this.profile.toolDeclarations}]}:{}),
-          generationConfig:{temperature:0.4}
+          generationConfig:{}
         }
         const onStreamText=acc=>{
           const extracted=extractStreamingLine(acc)

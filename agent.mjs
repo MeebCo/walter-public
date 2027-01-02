@@ -1,4 +1,5 @@
-const base='http://127.0.0.1:'+(process.env.MEEBIT_PORT||'8799')
+import {resolveStageUrl} from './runtime.mjs'
+
 const args=process.argv.slice(2)
 
 if(args[0]==='--help'||args[0]==='-h'){
@@ -14,25 +15,30 @@ if(args[0]==='--help'||args[0]==='-h'){
   process.exit(0)
 }
 
-async function post(path,data){
-  const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+const base=await resolveStageUrl()
+
+async function call(path,data){
+  let r
+  try{
+    r=await fetch(base+path,data===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  }catch{
+    console.error(`Walter is not running at ${base}. Start it with "npm start", open that page in a browser, then try again.`)
+    process.exitCode=1
+    return
+  }
   console.log(await r.json())
   if(!r.ok)process.exitCode=1
 }
 
 if(args[0]==='watch'){
   const command=args.slice(1).join(' ')
-  if(!command){
-    const r=await fetch(base+'/watchers')
-    console.log(await r.json())
-  }else{
-    await post('/watch',{name:command.slice(0,36),command})
-  }
+  if(!command)await call('/watchers')
+  else await call('/watch',{name:command.slice(0,36),command})
 }else if(args[0]==='alert'){
   const text=args.slice(1).join(' ')||'Build check failed'
-  await post('/event',{type:'external_alert',severity:'error',title:'External Alert',summary:text,spoken:text})
+  await call('/event',{type:'external_alert',severity:'error',title:'External Alert',summary:text,spoken:text})
 }else if(args[0]==='body'&&args[1]){
-  await post('/memory',{characterId:Number(args[1])})
+  await call('/memory',{characterId:Number(args[1])})
 }else{
   const moves=[...args]
   const onBell=moves[0]==='onBell'
@@ -40,10 +46,6 @@ if(args[0]==='watch'){
   const say=moves.indexOf('say')
   const line=say>=0?moves.splice(say+1).join(' '):undefined
   if(say>=0)moves[say]='speak'
-  const data=moves[0]==='bell'?{event:'bell'}:{moves,onBell,line}
-  const response=moves.length
-    ? await fetch(base+'/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
-    : await fetch(base+'/observe')
-  console.log(await response.json())
-  if(!response.ok)process.exitCode=1
+  if(!moves.length)await call('/observe')
+  else await call('/act',moves[0]==='bell'?{event:'bell'}:{moves,onBell,line})
 }

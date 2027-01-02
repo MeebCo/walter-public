@@ -198,16 +198,16 @@ export class DemoBrain {
     // 5. Sample 3D monitor chart / diagram / table
     if(/\b(?:show|draw|make|display)\s+(?:me\s+)?(?:a\s+)?(?:bar\s+)?(?:chart|graph)\b|\bbar\s+chart\b/i.test(text)){
       return makeReply({
-        line:'Here is a live sample bar chart on the 3D studio monitor.',
-        answer:'Displayed a sample bar chart on the 3D monitor. Connect Claude, Gemini, OpenAI, or Ollama in Setup to generate live charts from any data or question.',
+        line:'Monday and Friday need the most coffee. That is sample data, but connect an AI and I can chart anything you ask for.',
+        answer:'Displayed a sample bar chart on the 3D monitor. Connect Claude, Gemini, OpenAI, or Ollama with the Connect button to generate live charts from any data or question.',
         moves:['faceDesk','speak'],
         mood:'happy',
         visual:{
           kind:'bar',
-          title:'Stage Demo Readiness',
-          labels:['3D Stage','MeebMouth','Gestures','Monitor'],
-          values:[100,100,100,100],
-          unit:'%',
+          title:'Cups of coffee (sample data)',
+          labels:['Mon','Tue','Wed','Thu','Fri'],
+          values:[4,2,3,2,5],
+          unit:'',
           headers:[],
           rows:[]
         }
@@ -233,7 +233,7 @@ export class DemoBrain {
     if(/\b(?:show|draw|make|display)\s+(?:me\s+)?(?:a\s+)?table\b/i.test(text)){
       return makeReply({
         line:'Here is a quick comparison table of the supported AI brains.',
-        answer:'Displayed a comparison table on the 3D monitor. Open Setup anytime to connect Claude, Gemini, OpenAI / Ollama, or Codex CLI.',
+        answer:'Displayed a comparison table on the 3D monitor. Press Connect anytime to connect Claude, Gemini, OpenAI / Ollama, or Codex CLI.',
         moves:['faceDesk','speak'],
         mood:'focused',
         visual:{
@@ -269,7 +269,7 @@ export class DemoBrain {
       const topic=rawTopic?rawTopic.slice(0,80):'Interactive 3D Agent Architecture'
       return makeReply({
         line:`Let us start a demo Socratic session on ${topic}. First diagnostic question: what is the one piece of ${topic} you feel least sure about right now?`,
-        answer:`Started a demo Socratic Tutor card for **${topic}**. Connect Claude, Gemini, OpenAI, or Ollama in Setup for full adaptive Socratic questioning and grading.`,
+        answer:`Started a demo Socratic Tutor card for **${topic}**. Connect Claude, Gemini, OpenAI, or Ollama with the Connect button for full adaptive Socratic questioning and grading.`,
         moves:['think','speak'],
         mood:'curious',
         tutorUpdate:{
@@ -326,17 +326,22 @@ export class DemoBrain {
       })
     }
 
+    if(/\bintroduce\s+yourself\b/i.test(text)){
+      const line=`Hi, I'm ${charName}. I talk, move, and put charts on that screen behind me. Connect an AI and I can really think, too.`
+      return makeReply({line,answer:line,moves:['wave','speak'],mood:'happy'})
+    }
+
     // 8. Help & setup guidance
     if(/\b(?:help|commands|what\s+can\s+you\s+do|setup|api\s*key|connect|brains?)\b/i.test(text)){
       return makeReply({
-        line:`I am ${charName} running in zero-key Demo mode! Try asking me to wave, jump, spin, walk to the desk, toggle the beacon, show a chart, show a diagram, or teach you a topic. Open Setup anytime to connect Claude, Gemini, OpenAI, Ollama, or Codex CLI.`,
+        line:`I am ${charName} running in zero-key Demo mode! Try asking me to wave, jump, spin, walk to the desk, toggle the beacon, show a chart, show a diagram, or teach you a topic. Press Connect anytime to connect Claude, Gemini, OpenAI, Ollama, or Codex CLI.`,
         answer:[
           `**${charName} · Demo Mode Commands (No API Key Needed)**`,
           '- **Moves & Gestures:** `wave`, `nod`, `shake`, `jump`, `celebrate`, `shrug`, `think`, `bow`, `spin`, `walk left`, `walk right`, `walk center`, `walk to the desk`',
           '- **Speech & Bell Rules:** `say "Hello world!"`, `when I ring the bell jump and celebrate`',
           '- **Beacon:** `turn on the beacon`, `turn off the beacon`, `is the beacon on?`',
           '- **3D Monitor & Tutor:** `show a chart`, `show a diagram`, `show a table`, `clear monitor`, `teach me JavaScript`',
-          '- **Connect a Full AI Brain:** Open **Setup** to add an API key for **Claude** (`ANTHROPIC_API_KEY`), **Gemini** (`GEMINI_API_KEY`), **OpenAI / Ollama** (`OPENAI_API_KEY` or local `http://127.0.0.1:11434/v1`), or install **Codex CLI**.'
+          '- **Connect a Full AI Brain:** Press **Connect** to add an API key for **Claude** (`ANTHROPIC_API_KEY`), **Gemini** (`GEMINI_API_KEY`), **OpenAI / Ollama** (`OPENAI_API_KEY` or local `http://127.0.0.1:11434/v1`), or install **Codex CLI**.'
         ].join('\n'),
         moves:['wave','speak'],
         mood:'happy'
@@ -346,8 +351,8 @@ export class DemoBrain {
     // 9. Greetings / identity
     if(/^(?:hi|hey|hello|yo|howdy|sup|greetings|good\s+(?:morning|afternoon|evening))\b|\bwho\s+are\s+you\b|\bwhat(?:'s|\s+is)\s+your\s+name\b/i.test(text)){
       return makeReply({
-        line:`Hey! I am ${charName}, running in zero-key Demo mode. Tell me to wave, spin, toggle the beacon, show a diagram, or open Setup to connect Claude, Gemini, OpenAI, or Ollama!`,
-        answer:`Hey! I am **${charName}** running in zero-key **Demo mode**. Try saying \`wave\`, \`show a chart\`, \`show a diagram\`, \`teach me WebGL\`, or open **Setup** to connect Claude, Gemini, OpenAI / Ollama, or Codex CLI.`,
+        line:`Hey! I am ${charName}, running in zero-key Demo mode. Tell me to wave, spin, toggle the beacon, show a diagram, or press Connect to connect Claude, Gemini, OpenAI, or Ollama!`,
+        answer:`Hey! I am **${charName}** running in zero-key **Demo mode**. Try saying \`wave\`, \`show a chart\`, \`show a diagram\`, \`teach me WebGL\`, or press **Connect** to connect Claude, Gemini, OpenAI / Ollama, or Codex CLI.`,
         moves:['wave','speak'],
         mood:'happy'
       })
@@ -355,8 +360,8 @@ export class DemoBrain {
 
     // 10. Friendly fallback in Demo mode
     return makeReply({
-      line:`I heard you! I am in offline Demo mode right now, so try a stage command like "show a diagram", "celebrate", or "teach me", or open Setup to connect Claude, Gemini, OpenAI, or Ollama for full AI chat.`,
-      answer:`In zero-key **Demo mode**, I handle stage moves (\`wave\`, \`spin\`, \`walk desk\`), beacon controls, bell rules, sample 3D visuals (\`show a chart\`, \`show a diagram\`), and demo tutoring (\`teach me ...\`).\n\nOpen **Setup** to connect **Claude**, **Gemini**, **OpenAI / Ollama**, or **Codex CLI** for full AI conversations!`,
+      line:`I heard you! I am in offline Demo mode right now, so try a stage command like "show a diagram", "celebrate", or "teach me", or press Connect to connect Claude, Gemini, OpenAI, or Ollama for full AI chat.`,
+      answer:`In zero-key **Demo mode**, I handle stage moves (\`wave\`, \`spin\`, \`walk desk\`), beacon controls, bell rules, sample 3D visuals (\`show a chart\`, \`show a diagram\`), and demo tutoring (\`teach me ...\`).\n\nPress **Connect** to connect **Claude**, **Gemini**, **OpenAI / Ollama**, or **Codex CLI** for full AI conversations!`,
       moves:['shrug','speak'],
       mood:'curious'
     })

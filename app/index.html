@@ -30,19 +30,25 @@
       <select id="bodySelect" aria-label="Meebit body" title="Switch between bundled Meebits or local/verified holder Meebits">
         <option value="5061">Meebit #5061</option>
       </select>
-      <button id="meebitsBtn" type="button" title="Switch Meebit &amp; holder verification">Meebits</button>
+      <button id="meebitsBtn" type="button" title="Choose a Meebit or add your own">Add yours</button>
     </div>
   </div>
   <div class="toolbar">
-    <span id="mode" data-brain="demo">Loading</span>
-    <button id="joinMeetBtn" class="primary" title="Experimental: Launch Walter into a Google Meet call with OBS Virtual Camera and Wake Word">Join Meet</button>
-    <button id="meetBtn" aria-pressed="false" title="Experimental: Google Meet, OBS Webcam &amp; Virtual Audio Routing">Meet</button>
-    <button id="setupBtn" type="button" title="Configure Claude, Gemini, OpenAI / Ollama &amp; Codex CLI">Setup</button>
-    <button id="tutorBtn" aria-pressed="false" title="Toggle Socratic Tutor mode">Tutor</button>
-    <button id="watchBtn" title="Background project watchers &amp; monitors">Watch</button>
-    <button id="workspaceBtn" aria-pressed="false" title="Toggle Workspace Outputs panel">Workspace</button>
+    <button id="mode" type="button" data-brain="demo">Loading</button>
+    <button id="setupBtn" type="button" title="Connect an AI brain or your coding agent">Connect</button>
     <button id="sound" aria-pressed="false" title="Toggle spoken replies">Voice on</button>
     <button id="chat" aria-label="Open conversation">Chat</button>
+    <div class="menuWrap">
+      <button id="moreBtn" type="button" aria-expanded="false" aria-controls="moreMenu">More</button>
+      <div id="moreMenu" hidden>
+        <button id="tutorBtn" aria-pressed="false" title="Learn a topic one question at a time">Tutor</button>
+        <button id="watchBtn" title="Run a check and hear when it breaks">Watch</button>
+        <button id="workspaceBtn" aria-pressed="false" title="Keep answers, code and charts beside the stage">Workspace</button>
+        <span class="menuLabel">Google Meet, experimental</span>
+        <button id="meetBtn" aria-pressed="false" title="Camera and audio routing for Google Meet">Meet setup</button>
+        <button id="joinMeetBtn" title="Send Walter into a call using OBS Virtual Camera and a wake word">Join a call</button>
+      </div>
+    </div>
   </div>
 </header>
 <div id="stageWorkspace">
@@ -119,8 +125,8 @@
     <summary>Voice, Memory &amp; AI Brain settings</summary>
     <div class="setupGrid">
       <div class="setupSection twoCol">
-        <span class="setupHint">Configure Claude, Gemini, OpenAI / Ollama, or Codex CLI</span>
-        <button type="button" id="openSetupBtn" class="tiny primary">AI Brain Setup…</button>
+        <span class="setupHint">Use Ollama, LM Studio, Claude, OpenAI, Gemini, OpenRouter or Codex</span>
+        <button type="button" id="openSetupBtn" class="tiny primary">Connect an AI</button>
       </div>
       <div class="setupSection twoCol">
         <label>Voice <select id="voiceSelect"></select></label>
@@ -139,79 +145,61 @@
   <div class="row"><label id="depth">Reasoning <select id="effort"></select></label><button id="clear">New chat</button></div>
  </div>
 </dialog>
-<dialog id="setupDialog" aria-label="AI Brain Setup">
+<dialog id="setupDialog" aria-label="Connect">
   <div id="setupPanel">
-    <div class="row"><h2>AI Brain Setup</h2><button type="button" id="setupDismiss" aria-label="Close setup">×</button></div>
-    <p class="setupHint">Demo mode works right away with zero API keys. Connect any provider below — keys are saved locally in <code>.meebit-secrets.json</code> (mode 0600) and never leave your machine except to call your chosen API.</p>
-    <div class="setupTabs" role="tablist" aria-label="AI Providers">
-      <button type="button" class="setupTab active" role="tab" aria-selected="true" data-setup-tab="claude">Claude <span id="claudeTabDot" class="tabDot"></span></button>
-      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="gemini">Gemini <span id="geminiTabDot" class="tabDot"></span></button>
-      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="openai">OpenAI / Ollama <span id="openaiTabDot" class="tabDot"></span></button>
-      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="codex">Codex CLI <span id="codexTabDot" class="tabDot"></span></button>
+    <div class="row"><h2 tabindex="-1" autofocus>Connect</h2><button type="button" id="setupDismiss" aria-label="Close">×</button></div>
+    <div class="setupTabs" role="tablist" aria-label="What to connect">
+      <button type="button" class="setupTab active" role="tab" aria-selected="true" data-setup-tab="brain">AI brain</button>
+      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="agent">Coding agent or app</button>
     </div>
-    <form id="setupForm">
-      <section class="setupTabPanel" data-setup-panel="claude">
-        <div class="setupTitle">Claude (Claude Code CLI or Anthropic API) <span id="claudeStatus" class="pill">Not configured</span></div>
-        <p id="claudeCliDetail" class="setupHint">Auto-detects a signed-in <code>claude</code> CLI (no API key needed), or add an Anthropic API key below.</p>
-        <label class="fieldGroup">
-          <span>API Key (<code>ANTHROPIC_API_KEY</code> — optional if signed into Claude Code CLI)</span>
-          <div class="inlineForm">
-            <input id="anthropicApiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
-            <button type="button" class="tiny" data-clear-key="anthropicApiKey">Clear key</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Model</span>
-          <input id="anthropicModel" type="text" placeholder="claude-sonnet-4-5" autocomplete="off">
-        </label>
-        <p class="setupHint"><strong>Claude Desktop / Cursor MCP:</strong> run <code>node mcp.mjs</code> as a stdio MCP server while <code>npm start</code> is running (see <code>README.md</code>).</p>
-      </section>
-      <section class="setupTabPanel" data-setup-panel="gemini" hidden>
-        <div class="setupTitle">Gemini (Google AI Studio API) <span id="geminiStatus" class="pill">Not configured</span></div>
-        <label class="fieldGroup">
-          <span>API Key (<code>GEMINI_API_KEY</code>)</span>
-          <div class="inlineForm">
-            <input id="geminiApiKey" type="password" placeholder="AIza…" autocomplete="off">
-            <button type="button" class="tiny" data-clear-key="geminiApiKey">Clear key</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Model</span>
-          <input id="geminiModel" type="text" placeholder="gemini-2.5-flash" autocomplete="off">
-        </label>
-      </section>
-      <section class="setupTabPanel" data-setup-panel="openai" hidden>
-        <div class="setupTitle">OpenAI / Ollama / Local Compatible <span id="openaiStatus" class="pill">Not configured</span></div>
-        <p class="setupHint">Works with OpenAI, OpenRouter, LM Studio, or local Ollama (no API key needed for <code>127.0.0.1</code> / <code>localhost</code>).</p>
-        <label class="fieldGroup">
-          <span>API Key (<code>OPENAI_API_KEY</code>)</span>
-          <div class="inlineForm">
-            <input id="openaiApiKey" type="password" placeholder="sk-… (optional for localhost Ollama)" autocomplete="off">
-            <button type="button" class="tiny" data-clear-key="openaiApiKey">Clear key</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Base URL</span>
-          <div class="inlineForm">
-            <input id="openaiBaseUrl" type="url" placeholder="https://api.openai.com/v1" autocomplete="off">
-            <button type="button" id="ollamaPresetBtn" class="tiny">Use Ollama</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Model</span>
-          <input id="openaiModel" type="text" placeholder="gpt-4o-mini" autocomplete="off">
-        </label>
-      </section>
-      <section class="setupTabPanel" data-setup-panel="codex" hidden>
-        <div class="setupTitle">Codex CLI <span id="codexStatus" class="pill">Checking…</span></div>
-        <p id="codexDetail" class="setupHint">Auto-detected from <code>CODEX_BIN</code>, your <code>PATH</code>, or <code>~/.local/bin/codex</code>.</p>
-      </section>
-      <p id="setupNotice" class="setupHint" role="status"></p>
-      <div class="row setupFooter">
-        <span class="setupHint">Empty API key fields keep your existing saved key.</span>
-        <button type="submit" id="saveSetupBtn" class="primary">Save settings</button>
+    <section data-setup-panel="brain" role="tabpanel">
+      <p class="setupHint">Choose what your Meebit thinks with. Demo mode keeps working until you connect one.</p>
+      <div class="presetGroup">
+        <h3>No key needed</h3>
+        <div class="presetGrid">
+          <button type="button" class="presetCard" data-preset="ollama" aria-pressed="false"><strong>Ollama</strong><small></small></button>
+          <button type="button" class="presetCard" data-preset="lmstudio" aria-pressed="false"><strong>LM Studio</strong><small></small></button>
+          <button type="button" class="presetCard" data-preset="claude-cli" aria-pressed="false"><strong>Claude Code</strong><small></small></button>
+          <button type="button" class="presetCard" data-preset="codex" aria-pressed="false"><strong>Codex CLI</strong><small></small></button>
+        </div>
+        <h3>With an API key</h3>
+        <div class="presetGrid">
+          <button type="button" class="presetCard" data-preset="claude-api" aria-pressed="false"><strong>Claude API</strong><small></small></button>
+          <button type="button" class="presetCard" data-preset="openai" aria-pressed="false"><strong>OpenAI</strong><small></small></button>
+          <button type="button" class="presetCard" data-preset="gemini" aria-pressed="false"><strong>Gemini</strong><small></small></button>
+          <button type="button" class="presetCard" data-preset="openrouter" aria-pressed="false"><strong>OpenRouter</strong><small></small></button>
+        </div>
+        <button type="button" class="linkBtn" data-preset="custom" aria-pressed="false">Use another OpenAI-compatible server</button>
       </div>
-    </form>
+      <form id="setupForm" autocomplete="off">
+        <div class="setupTitle" id="presetName"></div>
+        <p id="presetAbout" class="setupHint"></p>
+        <label class="fieldGroup" id="baseField" hidden><span>Server address</span><input id="setupBase" type="url" placeholder="http://127.0.0.1:8080/v1"></label>
+        <div class="fieldGroup" id="keyField" hidden>
+          <label for="setupKey">API key</label>
+          <div class="inlineForm"><input id="setupKey" type="password" autocomplete="off" spellcheck="false"><button type="button" id="clearKeyBtn" class="tiny" hidden>Remove key</button></div>
+        </div>
+        <label class="fieldGroup" id="modelPickField" hidden><span>Model</span><select id="modelPick"></select></label>
+        <label class="fieldGroup" id="modelField" hidden><span>Model <small>optional</small></span><input id="setupModel" type="text" spellcheck="false"></label>
+        <p id="setupNotice" class="setupResult" role="status"></p>
+        <div class="setupFooter">
+          <button type="button" id="recheckBtn" hidden>Check again</button>
+          <button type="button" id="testSetupBtn">Test connection</button>
+          <button type="submit" id="saveSetupBtn" class="primary">Use</button>
+        </div>
+      </form>
+    </section>
+    <section data-setup-panel="agent" role="tabpanel" hidden>
+      <div class="agentHead"><p class="setupHint">Let your coding agent or app speak and move through this Meebit.</p><span id="agentStatus" class="pill" role="status">Waiting for an agent</span></div>
+      <div class="agentPick">
+        <button type="button" data-agent="claude-code" aria-pressed="false">Claude Code</button>
+        <button type="button" data-agent="claude-desktop" aria-pressed="false">Claude Desktop</button>
+        <button type="button" data-agent="cursor" aria-pressed="false">Cursor</button>
+        <button type="button" data-agent="codex" aria-pressed="false">Codex</button>
+        <button type="button" data-agent="app" aria-pressed="false">Your own app</button>
+      </div>
+      <div id="agentSteps"></div>
+    </section>
   </div>
 </dialog>
 <dialog id="meetDialog" aria-label="Google Meet &amp; Virtual Webcam (Experimental)">
@@ -283,10 +271,21 @@
 </dialog>
 <dialog id="meebitsDialog" aria-label="Meebit Picker and Holder Verification">
   <div id="meebitsPanel">
-    <div class="row"><h2>Meebits · Bundled &amp; Holder Verification</h2><button id="meebitsDismiss" aria-label="Close Meebits">×</button></div>
-    <p class="setupHint">Includes 4 bundled Meebits ready out of the box (Meebit #5061, #8614, #8473, #14155) with Male &amp; Female MeebMouth lip-sync. Verified holders can also load their own Meebit locally by placing <code>&lt;00000&gt;.glb</code> into <code>assets/</code> (auto-discovered on launch, zero external CDN setup). Subject to the <a class="licenseLink" href="https://meebits.com/legal/license" target="_blank" rel="noopener noreferrer">Meebits License Terms</a>.</p>
-    <div class="setupSection">
-      <div class="setupTitle">Holder Verification <span id="walletStatus" class="pill">No wallet</span></div>
+    <div class="row"><h2 tabindex="-1" autofocus>Choose a Meebit</h2><button id="meebitsDismiss" aria-label="Close Meebits">×</button></div>
+    <div id="meebitsGrid" class="meebitsGrid"></div>
+    <form id="importForm" class="setupSection dropZone">
+      <div class="setupTitle">Add your own Meebit</div>
+      <p class="setupHint">Drop its <code>.glb</code> file here or anywhere on the stage. It stays on this computer. Use is covered by the <a class="licenseLink" href="https://meebits.com/legal/license" target="_blank" rel="noopener noreferrer">Meebits License Terms</a>.</p>
+      <div class="inlineForm">
+        <input id="importFile" type="file" accept=".glb,model/gltf-binary" aria-label="Meebit GLB file">
+        <input id="importId" type="number" min="1" max="20000" placeholder="Meebit number" aria-label="Meebit number">
+        <button type="submit" class="primary">Add</button>
+      </div>
+    </form>
+    <p id="meebitsNotice" class="setupResult" role="status"></p>
+    <details class="holderCheck">
+      <summary>Holder verification <span id="walletStatus" class="pill">No wallet</span></summary>
+      <p class="setupHint">Optional. Checks a public address, read only. You still need the file on this computer.</p>
       <div class="inlineForm">
         <input id="walletInput" type="text" placeholder="0x… Ethereum or delegate.xyz address" autocomplete="off">
         <button type="button" id="saveWalletBtn">Set</button>
@@ -294,13 +293,10 @@
         <button type="button" id="disconnectWalletBtn" class="tiny" hidden>Clear</button>
       </div>
       <form id="ownedForm" class="inlineForm">
-        <input id="ownedIdInput" type="number" min="1" max="20000" placeholder="Enter Meebit # (1–20000)">
-        <button type="submit" class="primary">Verify &amp; Load</button>
+        <input id="ownedIdInput" type="number" min="1" max="20000" placeholder="Meebit number">
+        <button type="submit">Verify and load</button>
       </form>
-      <p id="meebitsNotice" class="setupHint" role="status"></p>
-    </div>
-    <div class="setupTitle">Bundled &amp; Verified Meebits</div>
-    <div id="meebitsGrid" class="meebitsGrid"></div>
+    </details>
   </div>
 </dialog>
 <dialog id="review" aria-labelledby="reviewTitle">
@@ -324,6 +320,12 @@
     <button type="button" id="talk" aria-pressed="false" title="Start voice-first conversation (click to talk)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><span>Talk</span></button>
     <button type="submit" class="send" aria-label="Send message"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 21V3M4 11L12 3L20 11"/></svg></button>
   </form>
+  <div id="starters" hidden aria-label="Things to try">
+    <button type="button" data-try="Introduce yourself">Introduce yourself</button>
+    <button type="button" data-try="Show me a chart of coffee by weekday">Show me a chart</button>
+    <button type="button" data-try="meebit">Meet another Meebit</button>
+    <button type="button" data-try="Teach me how music works">Teach me something</button>
+  </div>
   <nav aria-label="Quick actions">
     <button id="speak" title="Read your text aloud, or play a sample">Read aloud</button>
     <button data-move="wave">Wave</button>

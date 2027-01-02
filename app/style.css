@@ -33,7 +33,7 @@ body{
     radial-gradient(ellipse 80% 60% at 50% 42%, #ffffff 0%, #f5f6fa 65%, #eceef5 100%);
   background-size:48px 48px, 48px 48px, 100% 100%;
 }
-header,h1,nav,button,#composer,#mode,.brand,.pickers{display:flex;align-items:center}
+header,h1,nav,button,#composer,.brand,.pickers{display:flex;align-items:center}
 header{position:relative;z-index:5;padding:20px 3.5vw 0;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .brand{gap:12px;flex-wrap:wrap}
 h1{gap:10px;margin:0;font-size:20px;letter-spacing:-.5px;font-weight:700}
@@ -59,7 +59,7 @@ h1{gap:10px;margin:0;font-size:20px;letter-spacing:-.5px;font-weight:700}
 #bodySelect:hover,#projectSelect:hover{border-color:var(--border-strong);background:#fff}
 
 #mode,#rule{font:12px ui-monospace,SFMono-Regular,monospace;letter-spacing:.02em;color:var(--muted)}
-#mode:before{content:'';background:#c3933f;width:8px;height:8px;margin-right:8px;border-radius:50%;transition:background .2s}
+#mode:before{content:'';background:#c3933f;width:8px;height:8px;margin-right:3px;border-radius:50%;transition:background .2s}
 #mode.live:before{background:var(--meeb-green);box-shadow:0 0 0 3px #1f8a4c22}
 #mode.live.demo:before{background:var(--meeb-blurple);box-shadow:0 0 0 3px #5e6bff22}
 #mode.live.claude:before{background:var(--meeb-claude);box-shadow:0 0 0 3px #d9775722}
@@ -125,10 +125,21 @@ nav{flex-wrap:wrap;gap:8px;margin-top:14px;justify-content:center}
 
 .toolbar,.row{display:flex;align-items:center;gap:8px}
 .toolbar button,#panel button,#watchPanel button,#meebitsPanel button,#setupPanel button{font-size:13px;padding:7px 13px}
-#mode{margin-right:4px}
-#watchBtn.alert{background:var(--meeb-red);color:#fff;border-color:var(--meeb-red);animation:pulseAlert 1.6s infinite}
+#mode{background:transparent;border-color:transparent;box-shadow:none;font:500 13px -apple-system,BlinkMacSystemFont,"Inter",sans-serif;letter-spacing:0;color:var(--text)}
+#mode:hover{background:#fff;border-color:var(--border-strong)}
+.menuWrap{position:relative}
+#moreMenu{position:absolute;right:0;top:calc(100% + 8px);width:210px;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 16px 40px rgba(17,17,20,.14);z-index:20}
+#moreMenu[hidden]{display:none}
+#moreMenu button{justify-content:flex-start;border-color:transparent;box-shadow:none;background:transparent;transform:none}
+#moreMenu button:hover{background:var(--surface-2)}
+#moreMenu button[aria-pressed=true]{background:#eef0ff;color:var(--meeb-blurple);font-weight:600}
+.menuLabel{font-size:11.5px;color:var(--muted);padding:8px 13px 2px;margin-top:4px;border-top:1px solid var(--border)}
+#starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+#starters[hidden],body[data-fresh] nav,body[data-fresh] #rule{display:none}
+#starters button{font-size:14.5px;padding:9px 15px;border-radius:999px}
+body.dropping main:after{content:'Drop a Meebit .glb to add it';position:absolute;inset:16px;display:grid;place-items:center;border:2px dashed var(--meeb-blurple);border-radius:18px;background:#eef0ffd9;color:#3d48d6;font-weight:600;font-size:18px;z-index:12}
+#watchBtn.alert,#moreBtn.alert{background:var(--meeb-red);color:#fff;border-color:var(--meeb-red);animation:pulseAlert 1.6s infinite}
 #watchBtn.busy{border-color:#5e6bff66;background:#eef0ff}
-#tutorBtn[aria-pressed=true]{background:var(--meeb-blurple);color:#fff;border-color:var(--meeb-blurple);font-weight:600}
 @keyframes pulseAlert{0%,100%{box-shadow:0 0 0 0 #d9383a44}50%{box-shadow:0 0 0 6px #d9383a00}}
 
 #tutorCard{position:absolute;right:3vw;top:16px;width:min(310px,86vw);background:#fffffff2;backdrop-filter:blur(10px);border:1px solid var(--border);border-radius:14px;padding:12px 14px;box-shadow:0 12px 32px rgba(17,17,20,.08);z-index:9;display:flex;flex-direction:column;gap:8px}
@@ -147,7 +158,7 @@ nav{flex-wrap:wrap;gap:8px;margin-top:14px;justify-content:center}
 #chat.unread:after{content:'';position:absolute;right:-2px;top:-2px;width:8px;height:8px;background:var(--meeb-blurple);border:2px solid var(--bg);border-radius:50%}
 #chat[data-count]::before{content:attr(data-count);order:1;font-size:11px;font-variant-numeric:tabular-nums;color:var(--meeb-blurple);font-weight:600}
 
-#engine{font:600 13px -apple-system,BlinkMacSystemFont,sans-serif;border:1px solid var(--border);border-radius:10px;color:var(--text);background:var(--surface-2);padding:9px 10px;cursor:pointer;transition:background .15s,border-color .15s}
+#engine{font:600 13px -apple-system,BlinkMacSystemFont,sans-serif;border:1px solid var(--border);border-radius:10px;color:var(--text);background:var(--surface-2);padding:9px 10px;width:164px;cursor:pointer;transition:background .15s,border-color .15s}
 body[data-brain=demo] #engine{background:#eef0ff;border-color:#cfd4ff;color:#3d48d6}
 body[data-brain=claude] #engine{background:#fdf0ea;border-color:#f4c7b5;color:#a84928}
 body[data-brain=gemini] #engine{background:#ebf3ff;border-color:#bfd6ff;color:#124ea0}
@@ -206,25 +217,63 @@ body[data-brain=codex] #thinking i{background:var(--meeb-green)}
 .row{justify-content:space-between;font-size:13px}
 h2{font-size:20px;letter-spacing:-.5px;margin:0;color:var(--text)}
 #panel #dismiss,#watchPanel #watchDismiss,#meebitsPanel #meebitsDismiss,#setupPanel #setupDismiss{font-size:22px;padding:3px 10px}
-.meebitsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;overflow:auto;max-height:280px;padding-right:2px}
+.meebitsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;overflow:auto;max-height:280px;padding-right:2px}
 .meebitCard{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--border);text-align:left}
 .meebitCard.active{border-color:var(--meeb-blurple);background:#eef0ff}
 .meebitCard strong{font-size:15px;color:var(--text)}
 .meebitCard small{font-size:11px;color:var(--muted)}
 .licenseLink{color:var(--meeb-blurple);text-underline-offset:3px}
 
-/* AI Brain Setup Dialog */
-.setupTabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px}
-.setupTab{font-size:12.5px;padding:6px 11px;border-radius:9px;background:var(--surface-2);border:1px solid transparent;color:var(--muted);box-shadow:none}
-.setupTab.active{background:#eef0ff;border-color:#cfd4ff;color:var(--meeb-blurple);font-weight:600}
-.tabDot{width:7px;height:7px;border-radius:50%;background:#d1d5db;display:inline-block}
-.tabDot.ok{background:var(--meeb-green)}
-#setupForm{display:flex;flex-direction:column;gap:12px}
-.setupTabPanel{display:flex;flex-direction:column;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px}
-.setupTabPanel[hidden]{display:none}
+/* Connect dialog */
+#setupDialog{width:min(640px,94vw)}
+#setupPanel{gap:14px}
+.setupTabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2)}
+#setupPanel .setupTab{flex:1;padding:8px 12px;border-radius:9px;border-color:transparent;background:transparent;box-shadow:none;color:#4b5563;transform:none}
+#setupPanel .setupTab.active{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(17,17,20,.12)}
+[data-setup-panel]{display:flex;flex-direction:column;gap:12px}
+[data-setup-panel][hidden]{display:none}
+.presetGroup{display:flex;flex-direction:column;gap:8px}
+.presetGroup h3{margin:4px 0 0;font-size:12.5px;font-weight:600;color:#4b5563}
+.presetGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#setupPanel .presetCard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;text-align:left;box-shadow:none;transform:none}
+.presetCard strong{font-size:13.5px;font-weight:600}
+.presetCard small{font-size:11.5px;color:var(--muted)}
+.presetCard small.ok{color:var(--meeb-green)}
+.presetCard small.warn{color:#8a5a08}
+#setupPanel .presetCard[aria-pressed=true],#setupPanel .agentPick button[aria-pressed=true]{border-color:var(--meeb-blurple);background:#eef0ff;outline:1px solid var(--meeb-blurple)}
+#setupPanel .linkBtn{align-self:flex-start;padding:2px 0;border:0;background:none;box-shadow:none;color:#4b58ee;font-size:12.5px;transform:none}
+#setupPanel .linkBtn:hover,#setupPanel .linkBtn[aria-pressed=true]{text-decoration:underline;text-underline-offset:3px}
+#setupForm{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:var(--surface-2)}
 .fieldGroup{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:500;color:var(--text)}
-.fieldGroup input{border:1px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:8px 10px;font-size:13px;font-weight:400}
-.setupFooter{padding-top:4px}
+.fieldGroup[hidden]{display:none}
+.fieldGroup small{font-weight:400;color:var(--muted)}
+.fieldGroup input,.fieldGroup select{border:1px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:8px 10px;font-size:13px;font-weight:400}
+.setupResult{margin:0;font-size:12.5px;line-height:1.45;color:#4b5563}
+.setupResult:empty{display:none}
+.setupResult.good{color:var(--meeb-green)}
+.setupResult.bad{color:#b42318}
+.setupFooter{display:flex;justify-content:flex-end;gap:8px}
+.setupFooter button[hidden],#clearKeyBtn[hidden]{display:none}
+.agentHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.agentHead .pill{flex-shrink:0}
+.agentPick{display:flex;flex-wrap:wrap;gap:6px}
+#agentSteps{display:flex;flex-direction:column;gap:10px;min-height:230px}
+.stepLine{display:flex;gap:9px;margin:0;font-size:13.5px;line-height:1.45}
+.stepLine b{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#eef0ff;color:#3d48d6;font-size:11.5px}
+.codeBlock{display:flex;align-items:flex-start;gap:8px;padding:10px 10px 10px 12px;border-radius:10px;background:#14151a}
+.codeBlock pre{flex:1;min-width:0;margin:0;padding:3px 0;max-height:190px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#f3f4f8;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#setupPanel .codeBlock button{flex:none;padding:5px 10px;font-size:12px}
+#agentSteps summary,.holderCheck summary{cursor:pointer;font-size:12.5px;color:#4b5563}
+#agentSteps details .codeBlock{margin-top:8px}
+.miniTabs,.agentActions{display:flex;align-items:center;gap:8px}
+.miniTabs button[aria-pressed=true]{border-color:var(--meeb-blurple);color:#3d48d6}
+.dropZone{padding:14px;border:1.5px dashed var(--border-strong);border-radius:12px;background:var(--bg)}
+dialog h2:focus{outline:none}
+#importFile{padding:4px 6px}
+#importFile::file-selector-button{margin-right:8px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font:inherit;cursor:pointer}
+.dropZone #importId{flex:0 1 150px}
+.holderCheck{display:flex;flex-direction:column;gap:8px;font-size:13px}
+.holderCheck[open]>*:not(summary){margin-top:8px}
 
 #model{margin:0;color:var(--muted);font:12px ui-monospace,monospace}
 #messages{flex:1;overflow:auto;border-block:1px solid var(--border);padding:6px 10px 6px 0}
@@ -309,12 +358,14 @@ body[data-mic]:not([data-mic=off]) #readout{min-height:30px}
   .toolbar{gap:6px}
   .toolbar button{padding:7px 10px;font-size:12px}
   #mode,#rule{font-size:11px;margin:0}
-  #engine{font-size:12px;padding:8px 6px}
+  #engine{font-size:12px;padding:8px 6px;width:112px}
   #prompt{font-size:16px;padding:6px}
   #talk{height:39px;font-size:14px;padding:8px 10px}
   #talk svg{width:16px}
   .send{width:39px;height:39px}
   #composer{padding:7px;border-radius:14px}
+  .presetGrid{grid-template-columns:repeat(2,1fr)}
+  .agentHead{flex-direction:column;align-items:flex-start}
   nav{gap:6px;margin-top:10px}
   nav button{padding:8px 11px;font-size:12.5px}
   #readout{font-size:13px}

@@ -1,4 +1,4 @@
-import {access,open,readdir} from 'node:fs/promises'
+import {access,mkdir,open,readdir,rename,writeFile} from 'node:fs/promises'
 import {constants,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -13,6 +13,9 @@ export const POSES_FEMALE_HIGH=join(ENGINE_ROOT,'app','poses-female-high.json')
 export const MEEBITS_CONTRACT='0x7Bd29408f11D2bFC23c34f18275bBf23bB716Bc7'
 export const DELEGATE_REGISTRY_V2='0x00000000000000447e69651d841bD8D104Bed493'
 export const DEFAULT_RPC_URL=process.env.ETH_RPC_URL||'https://ethereum-rpc.publicnode.com'
+
+// Names that came from .env files rather than the shell, so choices saved in the app can outrank them.
+export const fileEnvKeys=new Set()
 
 export function loadEnvFiles(rootDir=ENGINE_ROOT){
   for(const filename of ['.env.local','.env']){
@@ -39,6 +42,7 @@ export function loadEnvFiles(rootDir=ENGINE_ROOT){
         if(commentIdx>=0)val=val.slice(0,commentIdx).trim()
       }
       process.env[key]=val
+      fileEnvKeys.add(key)
     }
   }
 }
@@ -76,19 +80,42 @@ function getExtraAssetsDir(){
   return typeof process.env.MEEBIT_ASSETS_DIR==='string'?process.env.MEEBIT_ASSETS_DIR.trim():''
 }
 
-// Resolve GLBs strictly locally: assets/<00000>.glb, then optional MEEBIT_ASSETS_DIR.
+// Meebits added from the app land here. The folder is gitignored, so they are never committed.
+export function importDir(){
+  return process.env.MEEBIT_IMPORT_DIR||join(ENGINE_ROOT,'work','meebits')
+}
+
+// Resolve GLBs strictly locally: assets/, then Meebits added in the app, then optional MEEBIT_ASSETS_DIR.
 export async function findGlbPath(id){
   const pad=padId(id)
-  const localPath=join(ASSETS_DIR,`${pad}.glb`)
-  try{await access(localPath,constants.R_OK);return localPath}catch{}
   const extraDir=getExtraAssetsDir()
-  if(extraDir){
-    const flatPath=join(extraDir,`${pad}.glb`)
-    try{await access(flatPath,constants.R_OK);return flatPath}catch{}
-    const nestedPath=join(extraDir,pad,'glb',`${pad}.glb`)
-    try{await access(nestedPath,constants.R_OK);return nestedPath}catch{}
+  const names=[...new Set([`${pad}.glb`,`${Number(id)}.glb`])]
+  const candidates=[ASSETS_DIR,importDir(),...(extraDir?[extraDir]:[])].flatMap(dir=>names.map(n=>join(dir,n)))
+  if(extraDir)candidates.push(join(extraDir,pad,'glb',`${pad}.glb`))
+  for(const p of candidates){
+    try{await access(p,constants.R_OK);return p}catch{}
   }
   return null
+}
+
+const RIG_BONES=['head','spine_03','upperarm_l','upperarm_r']
+
+// Checks that a file really is a Meebit the stage can animate, then saves it for this computer only.
+export async function importMeebit(id,bytes){
+  const tokenId=validMeebitId(id)
+  const fail=error=>({ok:false,status:400,error})
+  if(!tokenId)return fail('Enter the Meebit number, from 1 to 20000.')
+  if(BUNDLED_IDS.has(tokenId))return fail(`Meebit #${tokenId} is already included.`)
+  if(bytes.length<20||bytes.toString('ascii',0,4)!=='glTF')return fail('That is not a GLB file. Choose the .glb version of your Meebit.')
+  let nodes
+  try{nodes=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12))).nodes.map(n=>n.name)}
+  catch{return fail('That GLB file could not be read. It may be incomplete, so download it again.')}
+  if(!RIG_BONES.every(b=>nodes.includes(b)))return fail('That GLB does not use the Meebits skeleton, so the stage cannot move it.')
+  const dir=importDir(),file=join(dir,`${padId(tokenId)}.glb`)
+  await mkdir(dir,{recursive:true})
+  await writeFile(`${file}.tmp`,bytes)
+  await rename(`${file}.tmp`,file)
+  return {ok:true,id:tokenId}
 }
 
 // Check for optional custom pose files: assets/poses-<00000>.json or assets/poses-<id>.json (or in MEEBIT_ASSETS_DIR).
@@ -111,18 +138,18 @@ export async function findCustomPosePath(id){
   return null
 }
 
-// Auto-discover any extra local drop-in <00000>.glb files in assets/ (plus configured MEEBIT_ID if locally present).
+const MAX_LISTED=60
+
+// Auto-discover extra local <id>.glb files in assets/, Meebits added in the app, and MEEBIT_ASSETS_DIR.
 export async function listLocalDropInIds(){
   const found=new Set()
-  try{
-    const entries=await readdir(ASSETS_DIR)
-    for(const file of entries){
-      const m=file.match(/^(\d{1,5})\.glb$/i)
-      if(!m)continue
-      const id=validMeebitId(m[1])
-      if(id&&!BUNDLED_IDS.has(id))found.add(id)
+  const extraDir=getExtraAssetsDir()
+  for(const dir of [ASSETS_DIR,importDir(),...(extraDir?[extraDir]:[])]){
+    for(const file of await readdir(dir).catch(()=>[])){
+      const id=validMeebitId(file.match(/^(\d{1,5})\.glb$/i)?.[1])
+      if(id&&!BUNDLED_IDS.has(id)&&found.size<MAX_LISTED)found.add(id)
     }
-  }catch{}
+  }
   const envId=validMeebitId(process.env.MEEBIT_ID)
   if(envId&&!BUNDLED_IDS.has(envId)&&!found.has(envId)){
     if(await findGlbPath(envId))found.add(envId)

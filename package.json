@@ -20,11 +20,22 @@
   ],
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/MeebCo/walter-public#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MeebCo/walter-public.git"
+  },
   "engines": {
     "node": ">=20.10.0"
   },
+  "bin": {
+    "walter": "cli.mjs"
+  },
   "scripts": {
     "start": "node server.mjs",
+    "open": "node cli.mjs start --open",
+    "connect": "node cli.mjs connect",
+    "doctor": "node cli.mjs doctor",
     "mcp": "node mcp.mjs",
     "test": "node --test tools/*.test.mjs",
     "smoke": "node tools/upgrade-verify.mjs",

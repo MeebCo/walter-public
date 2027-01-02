@@ -232,7 +232,7 @@ test('ClaudeBrain calls Anthropic Messages API with SSE streaming and text-only 
   try{
     const avail=await claudeAvailability({secretsPath})
     assert.equal(avail.available,true)
-    assert.equal(avail.model,'claude-sonnet-4-5')
+    assert.equal(avail.model,'claude-sonnet-5-6')
 
     const payloadJson=JSON.stringify({
       line:'Claude is online. Nice desk setup!',
@@ -326,7 +326,7 @@ test('GeminiBrain streams SSE deltas, executes web_search grounding, and keeps i
     const thread=await brain.start()
     const steps=[]
     const reply=await brain.ask(thread,'Tell me about Meebits',{red:true,x:0,facing:'viewer'},s=>steps.push(s),AbortSignal.timeout(5000))
-    assert.match(requestedUrl,/models\/gemini-2\.5-flash:(streamGenerateContent|generateContent)/)
+    assert.match(requestedUrl,/models\/gemini-3\.5-flash-lite:(streamGenerateContent|generateContent)/)
     assert.equal(reply.brain,'gemini')
     assert.equal(reply.searched,true)
     assert.deepEqual(reply.sources,[{title:'Meebits Official',url:'https://meebits.com/'}])

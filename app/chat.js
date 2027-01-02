@@ -2,6 +2,7 @@ import {review} from './review.js'
 import {page,load,store,earlier,parseTranscript} from './history.js'
 import {getVoice,decodeClip} from './mouth.js'
 import {renderVisual,extractMermaidFlow} from './visuals.js'
+import {openSetup,setupChanged} from './setup.js'
 
 const $=s=>document.querySelector(s)
 const messages=$('#messages')
@@ -28,14 +29,13 @@ let speakerName='Meebit #5061'
 const sessions={...(saved.sessions||{})}
 const meta={
   demo:{available:true,model:'Built-in demo brain',web:false,efforts:[],effort:''},
-  claude:{available:false,hasApiKey:false,model:'claude-sonnet-4-5',web:false,efforts:[],effort:''},
-  gemini:{available:false,hasApiKey:false,model:'gemini-2.5-flash',web:true,efforts:['low','medium','high'],effort:'low'},
-  openai:{available:false,hasApiKey:false,model:'gpt-4o-mini',baseUrl:'https://api.openai.com/v1',web:false,efforts:[],effort:''},
+  claude:{available:false,hasApiKey:false,model:'claude-sonnet-5-6',web:false,efforts:[],effort:''},
+  gemini:{available:false,hasApiKey:false,model:'gemini-3.5-flash-lite',web:true,efforts:['low','medium','high'],effort:'low'},
+  openai:{available:false,hasApiKey:false,model:'gpt-6-luna',baseUrl:'https://api.openai.com/v1',web:false,efforts:[],effort:''},
   codex:{available:false,model:'Codex CLI',bin:'',web:false,efforts:[],effort:''}
 }
 const needsContext={demo:!!saved.restoreContext,claude:!!saved.restoreContext,gemini:!!saved.restoreContext,openai:!!saved.restoreContext,codex:!!saved.restoreContext}
 let connecting=null,active=null,connected=false,reviewing=false,stepLabel='',onChange=null,effortPinned=false
-let activeSetupTab='claude'
 
 export function setSpeakerName(name){
   if(name)speakerName=String(name)
@@ -59,6 +59,15 @@ function request(path,data,signal){
   })
 }
 
+// "OpenAI" covers many servers, so name the one actually in use.
+function shortName(id){
+  if(id!=='openai')return BRAIN_SHORT[id]||id
+  let u
+  try{u=new URL(meta.openai.baseUrl)}catch{return BRAIN_SHORT.openai}
+  if(meta.openai.isLocal)return {11434:'Ollama',1234:'LM Studio'}[u.port]||'Local AI'
+  return {'api.openai.com':'OpenAI','openrouter.ai':'OpenRouter'}[u.hostname]||'AI server'
+}
+
 export function activeBrain(){return brain}
 export function brainLabel(id=brain){return BRAIN_LABELS[id]||id}
 export function usingCodex(){return true}
@@ -66,110 +75,35 @@ export function muted(){return $('#sound')?.getAttribute('aria-pressed')==='true
 export function isReviewing(){return reviewing}
 export function currentStep(){return stepLabel}
 
-export function openSetupDialog(tab=null){
-  if(tab&&['claude','gemini','openai','codex'].includes(tab))selectSetupTab(tab)
-  const dlg=$('#setupDialog')
-  if(dlg&&!dlg.open)dlg.showModal()
-}
-
-function selectSetupTab(tab){
-  activeSetupTab=tab
-  document.querySelectorAll('[data-setup-tab]').forEach(btn=>{
-    const isSel=btn.dataset.setupTab===tab
-    btn.classList.toggle('active',isSel)
-    btn.setAttribute('aria-selected',String(isSel))
-  })
-  document.querySelectorAll('[data-setup-panel]').forEach(panel=>{
-    panel.hidden=panel.dataset.setupPanel!==tab
-  })
-}
-
 export function connection(ok){
   connected=ok
   const el=$('#mode')
   if(!el){onChange?.();return}
+  const m=meta[brain]||{},short=shortName(brain)
+  const ready=!!sessions[brain]||m.available!==false
   el.dataset.brain=brain
-  if(!ok){
-    el.textContent='Disconnected'
-    el.className=''
-  }else if(brain==='demo'){
-    el.textContent='Demo · Ready'
-    el.className='live demo'
-    el.title='Built-in zero-key demo brain'
-  }else{
-    const m=meta[brain]||{}
-    const short=BRAIN_SHORT[brain]||brain
-    const ready=!!sessions[brain]
-    const configured=m.available!==false
-    el.textContent=ready
-      ? `${short} · Ready`
-      : connecting
-        ? `Connecting ${short}…`
-        : configured
-          ? `${short} · Ready`
-          : `${short} · Setup needed`
-    el.className=(ready||configured)?`live ${brain}`:''
-    el.title=m.model||BRAIN_LABELS[brain]||brain
-  }
+  el.className=ok&&ready?`live ${brain}`:''
+  el.textContent=!ok?'Disconnected'
+    :brain==='demo'?'Demo mode'
+    :!sessions[brain]&&connecting?`Connecting ${short}…`
+    :ready?short:`${short} needs setup`
+  el.title=!ok?'Walter stopped. Start it again and this page reconnects by itself.'
+    :brain==='demo'?'Built-in demo, no key needed. Click to connect an AI.'
+    :`${m.model||BRAIN_LABELS[brain]}. Click to change.`
+  // Connecting an AI is the main next step only while there is none.
+  $('#setupBtn')?.classList.toggle('primary',brain==='demo')
   onChange?.()
-}
-
-function setPill(el,text,ok){
-  if(!el)return
-  el.textContent=text
-  el.className='pill '+(ok?'ok':'warn')
-}
-
-function setDot(id,ok){
-  const el=$(id)
-  if(el)el.classList.toggle('ok',!!ok)
 }
 
 export function updateBrainStatus(info){
   if(!info||typeof info!=='object')return
   for(const k of BRAINS){
-    if(info[k]&&typeof info[k]==='object'){
-      meta[k]={...meta[k],...info[k]}
-    }
+    if(info[k]&&typeof info[k]==='object')meta[k]={...meta[k],...info[k]}
   }
-  const c=meta.claude
-  const claudeBadge=c.available
-    ?(c.transport==='cli'?'Claude Code CLI (signed in)':(c.model||'API configured'))
-    :'Not configured'
-  setPill($('#claudeStatus'),claudeBadge,c.available)
-  setDot('#claudeTabDot',c.available)
-  const claudeDetail=$('#claudeCliDetail')
-  if(claudeDetail){
-    claudeDetail.textContent=c.hasApiKey
-      ?`Using Anthropic API (${c.model||'claude-sonnet-4-5'})${c.hasCli?' · Claude Code CLI also detected.':''}`
-      :c.hasCli
-        ?`Signed-in Claude Code CLI detected (${c.binary||'claude'}) — works with zero API key! Optional API key below.`
-        :'Sign into Claude Code CLI (`claude`) for zero-key voice chat, or add an Anthropic API key below.'
+  for(const o of $('#engine')?.options||[]){
+    o.textContent=BRAIN_LABELS[o.value]+(meta[o.value]?.available===false?' (set up)':'')
   }
-  if($('#anthropicModel')&&!$('#anthropicModel').value&&c.model&&c.model!=='Claude Code CLI')$('#anthropicModel').placeholder=c.model
-
-  const g=meta.gemini
-  setPill($('#geminiStatus'),g.available?(g.model||'Configured'):'Not configured',g.available)
-  setDot('#geminiTabDot',g.available)
-  if($('#geminiModel')&&!$('#geminiModel').value&&g.model)$('#geminiModel').placeholder=g.model
-
-  const o=meta.openai
-  const oLabel=o.available?(/localhost|127\.0\.0\.1/.test(o.baseUrl||'')?'Local Ollama/API':'Configured'):'Not configured'
-  setPill($('#openaiStatus'),oLabel,o.available)
-  setDot('#openaiTabDot',o.available)
-  if($('#openaiBaseUrl')&&!$('#openaiBaseUrl').value&&o.baseUrl)$('#openaiBaseUrl').value=o.baseUrl
-  if($('#openaiModel')&&!$('#openaiModel').value&&o.model)$('#openaiModel').placeholder=o.model
-
-  const x=meta.codex
-  setPill($('#codexStatus'),x.available?'Detected':'Not installed',x.available)
-  setDot('#codexTabDot',x.available)
-  const codexDetail=$('#codexDetail')
-  if(codexDetail){
-    const codexPath=x.bin||x.path||''
-    codexDetail.textContent=x.available
-      ? `Codex CLI detected${codexPath?' at '+codexPath:''}. Select "Codex CLI" in the brain selector below.`
-      : 'Codex CLI was not found in PATH, CODEX_BIN, or ~/.local/bin/codex. Install Codex CLI or use Claude, Gemini, or OpenAI / Ollama.'
-  }
+  setupChanged(meta)
   syncModelPanel(brain)
   connection(connected)
 }
@@ -363,7 +297,7 @@ export function resetBrainSessions(){
 
 export async function ask(input,state,progress,onMemory,onProject,onTutor){
   const target=brain
-  const short=BRAIN_SHORT[target]||target
+  const short=shortName(target)
   const controller=new AbortController()
   active=controller
   reviewing=false
@@ -452,8 +386,8 @@ export async function ask(input,state,progress,onMemory,onProject,onTutor){
   }catch(e){
     if(!controller.signal.aborted){
       message('Connection',e.message)
-      if(target!=='demo'&&/API_KEY|api key|not configured|not installed|missing/i.test(e.message)){
-        openSetupDialog(target)
+      if(target!=='demo'&&/API_KEY|api key|not configured|not installed|was not found|missing|Nothing is answering/i.test(e.message)){
+        openSetup(target)
       }
     }
     controller.abort()
@@ -468,7 +402,14 @@ export async function ask(input,state,progress,onMemory,onProject,onTutor){
   }
 }
 
-export function selectBrain(nextBrain,{silent=false}={}){
+export function forgetSessions(){
+  for(const k of BRAINS)delete sessions[k]
+}
+
+export const connectBrain=id=>connect(id,null)
+
+// remember: keep this choice for the next visit, across browsers on this computer.
+export function selectBrain(nextBrain,{silent=false,remember=false}={}){
   if(!BRAINS.includes(nextBrain))return
   brain=nextBrain
   if($('#engine'))$('#engine').value=brain
@@ -479,9 +420,11 @@ export function selectBrain(nextBrain,{silent=false}={}){
   const promptEl=$('#prompt')
   if(promptEl){
     promptEl.maxLength=6000
-    promptEl.placeholder=`Ask ${speakerName} (${BRAIN_SHORT[brain]||brain})…`
+    promptEl.placeholder=`Ask ${speakerName} (${shortName(brain)})…`
   }
   if(!silent&&saved.rows.length)needsContext[brain]=true
+  setupChanged(meta)
+  if(remember)fetch('/memory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({brain})}).catch(()=>{})
 }
 
 export function initChat(stop,notice,{onStateChange,defaultBrain=null,brains=null}={}){
@@ -521,84 +464,6 @@ export function initChat(stop,notice,{onStateChange,defaultBrain=null,brains=nul
   $('#dismiss').onclick=()=>$('#history').close()
   $('#history').onclick=e=>{if(e.target===$('#history'))$('#history').close()}
 
-  $('#setupBtn')?.addEventListener('click',()=>openSetupDialog(brain==='demo'?'claude':brain))
-  $('#openSetupBtn')?.addEventListener('click',()=>{$('#history').close();openSetupDialog(brain==='demo'?'claude':brain)})
-  $('#setupDismiss')?.addEventListener('click',()=>$('#setupDialog').close())
-  $('#setupDialog')?.addEventListener('click',e=>{if(e.target===$('#setupDialog'))$('#setupDialog').close()})
-  document.querySelectorAll('[data-setup-tab]').forEach(btn=>{
-    btn.addEventListener('click',()=>selectSetupTab(btn.dataset.setupTab))
-  })
-  $('#ollamaPresetBtn')?.addEventListener('click',()=>{
-    $('#openaiBaseUrl').value='http://127.0.0.1:11434/v1'
-    if(!$('#openaiModel').value)$('#openaiModel').value='llama3.2'
-    $('#setupNotice').textContent='Filled local Ollama defaults. Click Save settings to connect.'
-  })
-  document.querySelectorAll('[data-clear-key]').forEach(btn=>{
-    btn.addEventListener('click',async()=>{
-      const field=btn.dataset.clearKey
-      $('#setupNotice').textContent='Clearing key…'
-      try{
-        const r=await fetch('/setup',{
-          method:'POST',
-          headers:{'Content-Type':'application/json','X-Meebit':'stage'},
-          body:JSON.stringify({[field]:''})
-        })
-        const data=await r.json().catch(()=>({}))
-        if(!r.ok)throw Error(data.error||'Could not clear key.')
-        if($('#'+field))$('#'+field).value=''
-        if(data.brains)updateBrainStatus(data.brains)
-        for(const k of BRAINS)delete sessions[k]
-        $('#setupNotice').textContent='Saved key cleared.'
-      }catch(e){
-        $('#setupNotice').textContent=e.message
-      }
-    })
-  })
-  $('#setupForm')?.addEventListener('submit',async e=>{
-    e.preventDefault()
-    const payload={}
-    const aKey=$('#anthropicApiKey').value.trim()
-    const aModel=$('#anthropicModel').value.trim()
-    const gKey=$('#geminiApiKey').value.trim()
-    const gModel=$('#geminiModel').value.trim()
-    const oKey=$('#openaiApiKey').value.trim()
-    const oBase=$('#openaiBaseUrl').value.trim()
-    const oModel=$('#openaiModel').value.trim()
-    if(aKey)payload.anthropicApiKey=aKey
-    if(aModel)payload.anthropicModel=aModel
-    if(gKey)payload.geminiApiKey=gKey
-    if(gModel)payload.geminiModel=gModel
-    if(oKey)payload.openaiApiKey=oKey
-    if(oBase)payload.openaiBaseUrl=oBase
-    if(oModel)payload.openaiModel=oModel
-    $('#setupNotice').textContent='Saving settings…'
-    try{
-      const r=await fetch('/setup',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','X-Meebit':'stage'},
-        body:JSON.stringify(payload)
-      })
-      const data=await r.json().catch(()=>({}))
-      if(!r.ok)throw Error(data.error||'Could not save settings.')
-      $('#anthropicApiKey').value=''
-      $('#geminiApiKey').value=''
-      $('#openaiApiKey').value=''
-      if(data.brains)updateBrainStatus(data.brains)
-      for(const k of BRAINS)delete sessions[k]
-      const targetTab=activeSetupTab
-      if(data.brains?.[targetTab]?.available&&(brain==='demo'||brain===targetTab)){
-        selectBrain(targetTab)
-        await connect(targetTab,null).catch(()=>{})
-        notice(`${BRAIN_LABELS[targetTab]} is ready!`)
-      }else if(brain!=='demo'&&data.brains?.[brain]?.available){
-        await connect(brain,null).catch(()=>{})
-      }
-      $('#setupNotice').textContent='Settings saved locally.'
-    }catch(err){
-      $('#setupNotice').textContent=err.message
-    }
-  })
-
   $('#clear').onclick=async()=>{
     if(connecting)return
     stop()
@@ -624,12 +489,13 @@ export function initChat(stop,notice,{onStateChange,defaultBrain=null,brains=nul
   $('#engine').onchange=async()=>{
     stop()
     const next=$('#engine').value
-    selectBrain(next)
+    selectBrain(next,{remember:true})
+    if(meta[next]?.available===false){notice(`${BRAIN_LABELS[next]} needs a quick setup first.`);openSetup(next);return}
     notice(`Switched to ${BRAIN_LABELS[brain]}.`)
     if(!sessions[brain]){
       connect(brain).catch(e=>{
         notice(e.message)
-        if(brain!=='demo')openSetupDialog(brain)
+        if(brain!=='demo')openSetup(brain)
       })
     }
   }

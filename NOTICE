@@ -34,7 +34,16 @@ This repository bundles the following open-source libraries and assets under the
 
 Artwork & Trademarks (Not Covered by MIT)
 -----------------------------------------
-- Bundled Meebit 3D models (assets/*.glb) and Meebit character artwork remain subject to the
-  Meebits License Terms (https://meebits.com/legal/license). Public use is noncommercial only.
-- Meebits and MeebCo logos, wordmarks, and SVG brand marks are trademarks of MeebCo and are
-  excluded from the MIT License.
+- Bundled Meebit 3D models (assets/*.glb: #5061, #8614, #8473, #14155) and Meebit character artwork
+  are licensed separately under the Meebits Public & Builder License v1.0 (LICENSE-ART.md;
+  https://meebits.com/legal/public-license): free for public and builder integration in games,
+  apps, AI agents, and agentic worlds up to US$100,000 rolling 12-month gross revenue per entity,
+  with no corporate-mark infringement and no monetizing individual Meebits you do not hold.
+  These four bundled characters are part of the Company-Held Safe Harbor cast
+  (https://www.meebco.com/licenses/builder/v1/characters.json).
+- Meebit holders retain full personal and uncapped commercial rights to their own Meebit(s) under
+  the Meebits Holder License Terms (https://meebits.com/legal/license).
+- Commercial use above US$100,000 rolling 12-month gross revenue per entity requires written
+  permission from The Meebit Company (legal@meebco.com).
+- Meebits and MeebCo logos, wordmarks, and SVG brand marks are trademarks of The Meebit Company
+  and are excluded from the MIT License.

@@ -10,6 +10,7 @@ import {valid} from './app/actions.js'
 import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
 import {actions,replySchema,buildInstructions,normalizeReply,extractStreamingLine} from './prompt.mjs'
 import {cleanHandoffRows} from './gemini.mjs'
+import {launchSpec} from './runtime.mjs'
 
 const failure=()=>new Error('Codex CLI lost its connection. Retry your message.')
 const stopped=()=>new Error('Stopped')
@@ -124,7 +125,8 @@ export class Codex {
     if(this.ready)return this.ready
     const bin=await findCodexBinary()
     if(!bin)throw new Error('Codex CLI was not found. Install Codex CLI or set CODEX_BIN.')
-    const proc=spawn(bin,['app-server','--stdio','-c','web_search="live"',
+    const launch=launchSpec(bin)
+    const proc=spawn(launch.command,[...launch.args,'app-server','--stdio','-c','web_search="live"',
       '-c','apps._default.default_tools_approval_mode="writes"','-c','apps._default.approvals_reviewer="user"'],{stdio:['pipe','pipe','ignore']})
     this.proc=proc
     const reset=()=>{

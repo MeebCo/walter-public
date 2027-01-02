@@ -6,6 +6,8 @@ import {delimiter,join} from 'node:path'
 import {homedir} from 'node:os'
 import {valid} from './app/actions.js'
 import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
+import {launchSpec} from './runtime.mjs'
+import {explainError,fetchOrExplain} from './errors.mjs'
 import {actions,replySchema,buildInstructions,normalizeReply,extractStreamingLine} from './prompt.mjs'
 import {
   DEFAULT_CONFIG,
@@ -55,12 +57,26 @@ export async function findClaudeBinary(env=process.env){
   return ''
 }
 
+// Low effort keeps spoken replies quick. Older models reject the setting, so only send it where it exists.
+export function supportsEffort(model){
+  const m=/claude-(fable|mythos|opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(String(model||''))
+  if(!m)return false
+  const version=Number(m[2])+Number(m[3]||0)/10
+  return version>=4.6||(m[1]==='opus'&&version>=4.5)
+}
+
+function readableStop(reason,label){
+  if(reason==='refusal')return `${label} declined to answer that. Try asking in a different way.`
+  if(reason==='max_tokens')return `${label} ran out of room before finishing. Try a shorter question.`
+  return ''
+}
+
 export async function claudeAvailability(opts={}){
   const env=opts.env||process.env
   const [cfg,binary]=await Promise.all([loadConfig(opts),findClaudeBinary(env)])
   const hasApiKey=!!cfg.anthropicApiKey
   const hasCli=!!binary
-  const pref=String(env.CLAUDE_TRANSPORT||'auto').trim().toLowerCase()
+  const pref=cfg.claudeTransport
   let transport='none'
   if(pref==='cli'&&hasCli)transport='cli'
   else if(pref==='api'&&hasApiKey)transport='api'
@@ -72,7 +88,7 @@ export async function claudeAvailability(opts={}){
     hasCli,
     binary:binary||'',
     transport,
-    model:transport==='cli'&&!env.ANTHROPIC_MODEL?'Claude Code CLI':cfg.anthropicModel,
+    model:transport==='cli'&&!cfg.anthropicModelChosen?'Claude Code CLI':cfg.anthropicModel,
     baseUrl:cfg.anthropicBaseUrl,
     label:'Claude'
   }
@@ -105,7 +121,7 @@ export class ClaudeBrain {
       loadConfig({secretsPath:this.secretsPath,env:this.env}),
       findClaudeBinary(this.env)
     ])
-    const pref=String(this.env.CLAUDE_TRANSPORT||'auto').trim().toLowerCase()
+    const pref=cfg.claudeTransport
     const hasApiKey=!!cfg.anthropicApiKey
     const hasCli=!!cliBin
     let transport='none'
@@ -113,7 +129,7 @@ export class ClaudeBrain {
     else if(pref==='api'&&hasApiKey)transport='api'
     else if(hasApiKey)transport='api'
     else if(hasCli)transport='cli'
-    const explicitModel=this.modelId||(this.env.ANTHROPIC_MODEL||'').trim()||(cfg.anthropicModel!==DEFAULT_CONFIG.anthropicModel?cfg.anthropicModel:'')
+    const explicitModel=this.modelId||(cfg.anthropicModelChosen?cfg.anthropicModel:'')
     return {
       transport,
       apiKey:cfg.anthropicApiKey,
@@ -128,7 +144,7 @@ export class ClaudeBrain {
     const ctx=this.getContext?await this.getContext():{project:{name:'workspace',path:process.cwd()}}
     const cfg=await this.resolveConfig()
     if(cfg.transport==='none'){
-      throw new Error(`${this.label} needs either a signed-in Claude Code CLI (\`claude\`) or an ANTHROPIC_API_KEY in Setup.`)
+      throw new Error(`${this.label} needs either a signed-in Claude Code CLI (\`claude\`) or an ANTHROPIC_API_KEY with the Connect button.`)
     }
     const cwd=ctx.project?.path||process.cwd()
     return {
@@ -152,26 +168,27 @@ export class ClaudeBrain {
 
   async callAnthropic({apiKey,baseUrl,body,signal,onTextDelta}){
     const url=`${baseUrl}/v1/messages`
-    const reqSignal=requestTimeoutSignal(signal,45000)
+    const reqSignal=requestTimeoutSignal(signal,90000)
     const headers={
       'Content-Type':'application/json',
       'x-api-key':apiKey,
       'anthropic-version':'2023-06-01'
     }
     for(let attempt=0;attempt<2;attempt++){
-      const response=await this.fetch(url,{
+      const about={name:'Anthropic',baseUrl,model:body.model}
+      const response=await fetchOrExplain(this.fetch,url,{
         method:'POST',
         headers,
         body:JSON.stringify(body),
         signal:reqSignal
-      })
+      },{...about,signal})
       if(!response.ok){
         const payload=await response.json().catch(()=>({}))
         if((response.status===503||response.status===529)&&attempt===0&&!signal?.aborted){
           await new Promise(r=>setTimeout(r,400))
           continue
         }
-        const err=new Error(payload?.error?.message||`Anthropic API returned HTTP ${response.status}.`)
+        const err=new Error(explainError({...about,status:response.status,message:payload?.error?.message}))
         err.status=response.status
         throw err
       }
@@ -181,7 +198,7 @@ export class ClaudeBrain {
       }
       const decoder=new TextDecoder()
       const reader=response.body.getReader()
-      let buf='', accText=''
+      let buf='', accText='', stopReason=null
       const blocks=new Map()
       for(;;){
         const {done,value}=await reader.read()
@@ -200,6 +217,7 @@ export class ClaudeBrain {
             const b={...ev.content_block}
             if(b.type==='text'&&typeof b.text!=='string')b.text=''
             if(b.type==='tool_use')b._rawJson=''
+            if(b.type==='thinking'){b.thinking=b.thinking||'';b.signature=b.signature||''}
             blocks.set(ev.index??blocks.size,b)
           }else if(ev.type==='content_block_delta'&&ev.delta){
             const idx=ev.index??0
@@ -214,7 +232,13 @@ export class ClaudeBrain {
               onTextDelta?.(accText)
             }else if(ev.delta.type==='input_json_delta'&&typeof ev.delta.partial_json==='string'){
               b._rawJson=(b._rawJson||'')+ev.delta.partial_json
+            }else if(ev.delta.type==='thinking_delta'){
+              b.thinking=(b.thinking||'')+(ev.delta.thinking||'')
+            }else if(ev.delta.type==='signature_delta'){
+              b.signature=(b.signature||'')+(ev.delta.signature||'')
             }
+          }else if(ev.type==='message_delta'){
+            stopReason=ev.delta?.stop_reason||stopReason
           }else if(ev.type==='content_block_stop'){
             const b=blocks.get(ev.index)
             if(b&&b.type==='tool_use'&&b._rawJson){
@@ -233,9 +257,10 @@ export class ClaudeBrain {
             if(b._rawJson){try{input=JSON.parse(b._rawJson)}catch{}}
             return {type:'tool_use',id:b.id,name:b.name,input}
           }
-          return {type:b.type,text:b.text||''}
+          // Thinking blocks must go back exactly as they came, or the next tool step is rejected.
+          return b.type==='text'?{type:'text',text:b.text||''}:b
         })
-      return {content}
+      return {content,stop_reason:stopReason}
     }
   }
 
@@ -248,13 +273,16 @@ export class ClaudeBrain {
       '--permission-mode','plan',
       '--permission-prompts','none',
       '--no-session-persistence',
+      // Skip the user's own MCP servers. One of them may be this stage, which would make Walter answer twice.
+      '--strict-mcp-config',
       '--system-prompt',systemPrompt
     ]
     if(disableTools)args.push('--tools','')
     if(model)args.push('--model',model)
 
     return await new Promise((resolve,reject)=>{
-      const child=spawn(cliBin,args,{
+      const launch=launchSpec(cliBin)
+      const child=spawn(launch.command,[...launch.args,...args],{
         cwd:cwd||process.cwd(),
         env:this.env,
         stdio:['pipe','pipe','pipe']
@@ -354,8 +382,8 @@ export class ClaudeBrain {
         baseUrl:cfg.baseUrl,
         body:{
           model:cfg.model,
-          max_tokens:2048,
-          temperature:0.2,
+          max_tokens:8000,
+          ...(supportsEffort(cfg.model)?{output_config:{effort:'low'}}:{}),
           stream:false,
           system:sysText,
           messages:[{role:'user',content:String(input||'')}]
@@ -386,7 +414,7 @@ export class ClaudeBrain {
     try{
       if(signal?.aborted)throw new Error('Stopped')
       const cfg=await this.resolveConfig()
-      if(cfg.transport==='none')throw new Error(`${this.label} is not configured yet. Sign into Claude Code CLI or add an ANTHROPIC_API_KEY in Setup.`)
+      if(cfg.transport==='none')throw new Error(`${this.label} is not configured yet. Sign into Claude Code CLI or add an ANTHROPIC_API_KEY with the Connect button.`)
       thread.transport=cfg.transport
       thread.model=cfg.transport==='cli'?(cfg.cliModel||'Claude Code CLI'):cfg.model
 
@@ -472,8 +500,8 @@ export class ClaudeBrain {
           if(signal?.aborted)throw new Error('Stopped')
           const body={
             model:cfg.model,
-            max_tokens:2048,
-            temperature:0.4,
+            max_tokens:16000,
+            ...(supportsEffort(cfg.model)?{output_config:{effort:'low'}}:{}),
             stream:true,
             system:systemPrompt,
             messages,
@@ -481,6 +509,8 @@ export class ClaudeBrain {
           }
           const payload=await this.callAnthropic({apiKey:cfg.apiKey,baseUrl:cfg.baseUrl,body,signal,onTextDelta:onStreamText})
           const content=Array.isArray(payload?.content)?payload.content:[]
+          const stopped=readableStop(payload?.stop_reason,this.label)
+          if(stopped&&!(payload.stop_reason==='max_tokens'&&content.some(b=>b.type==='text'&&b.text)))throw new Error(stopped)
           const toolCalls=content.filter(b=>b.type==='tool_use')
           if(toolCalls.length){
             messages.push({role:'assistant',content})

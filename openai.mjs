@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto'
+import {explainError,fetchOrExplain,isLocalBaseUrl} from './errors.mjs'
 import {valid} from './app/actions.js'
 import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
 import {actions,replySchema,buildInstructions,normalizeReply,extractStreamingLine} from './prompt.mjs'
@@ -23,12 +24,26 @@ const openaiTools=workspaceToolSpecs.map(t=>({
   }
 }))
 
-export function isLocalBaseUrl(url){
-  try{
-    const {hostname}=new URL(String(url||''))
-    const h=hostname.toLowerCase().replace(/^\[|\]$/g,'')
-    return h==='localhost'||h==='127.0.0.1'||h==='::1'||h==='0.0.0.0'||h.endsWith('.localhost')
-  }catch{return false}
+const isOfficial=baseUrl=>{try{return new URL(baseUrl).hostname==='api.openai.com'}catch{return false}}
+
+export {isLocalBaseUrl}
+
+// Servers and models differ in what they accept. Start with the best guess, then drop whatever a 400 complains about.
+export function startingFeatures({baseUrl,model,tools=false,json=true}){
+  const newer=isOfficial(baseUrl)&&/^(gpt-[5-9]|o\d)/.test(model)
+  return {json,tools,temperature:!newer,noReasoning:isOfficial(baseUrl)&&/^gpt-[6-9]/.test(model)}
+}
+
+export function dropFeature(features,message=''){
+  const order=[
+    ['temperature',/temperature/i],
+    ['noReasoning',/reasoning/i],
+    ['json',/response_format|json/i],
+    ['tools',/tool|function/i]
+  ]
+  const named=order.find(([k,re])=>features[k]&&re.test(message))
+  const key=named?.[0]||['json','tools','temperature','noReasoning'].find(k=>features[k])
+  return key?{...features,[key]:false}:null
 }
 
 export async function openaiAvailability(opts={}){
@@ -83,7 +98,7 @@ export class OpenAIBrain {
     const ctx=this.getContext?await this.getContext():{project:{name:'workspace',path:process.cwd()}}
     const {apiKey,model,baseUrl,isLocal}=await this.resolveConfig()
     if(!apiKey&&!isLocal){
-      throw new Error(`${this.label} needs an OPENAI_API_KEY or a local base URL (such as http://127.0.0.1:11434/v1 for Ollama). Open Setup to configure it.`)
+      throw new Error(`${this.label} needs an OPENAI_API_KEY or a local base URL (such as http://127.0.0.1:11434/v1 for Ollama). Press Connect to configure it.`)
     }
     const cwd=ctx.project?.path||process.cwd()
     return {
@@ -108,24 +123,27 @@ export class OpenAIBrain {
 
   async callChatCompletions({apiKey,baseUrl,body,signal,onTextDelta}){
     const url=`${baseUrl}/chat/completions`
-    const reqSignal=requestTimeoutSignal(signal,45000)
+    const reqSignal=requestTimeoutSignal(signal,isLocalBaseUrl(baseUrl)?180000:60000)
     const headers={'Content-Type':'application/json'}
     if(apiKey)headers.Authorization=`Bearer ${apiKey}`
     for(let attempt=0;attempt<2;attempt++){
-      const response=await this.fetch(url,{
+      const about={name:isLocalBaseUrl(baseUrl)?'The local server':isOfficial(baseUrl)?'OpenAI':'The AI service',baseUrl,model:body.model}
+      const response=await fetchOrExplain(this.fetch,url,{
         method:'POST',
         headers,
         body:JSON.stringify(body),
         signal:reqSignal
-      })
+      },{...about,signal})
       if(!response.ok){
         const payload=await response.json().catch(()=>({}))
         if(response.status===503&&attempt===0&&!signal?.aborted){
           await new Promise(r=>setTimeout(r,400))
           continue
         }
-        const err=new Error(payload?.error?.message||`OpenAI-compatible API returned HTTP ${response.status}.`)
+        const detail=typeof payload?.error==='string'?payload.error:payload?.error?.message||payload?.message||''
+        const err=new Error(response.status===400?detail||'The AI service rejected the request (HTTP 400).':explainError({...about,status:response.status,message:detail}))
         err.status=response.status
+        err.detail=detail
         throw err
       }
       const ctype=response.headers?.get?.('content-type')||''
@@ -179,29 +197,39 @@ export class OpenAIBrain {
     }
   }
 
+  async complete({apiKey,baseUrl,model,messages,signal,onTextDelta,features,stream=true,temperature=0.4,onFeatures=()=>{}}){
+    for(;;){
+      try{
+        return await this.callChatCompletions({apiKey,baseUrl,signal,onTextDelta,body:{
+          model,
+          stream,
+          messages,
+          ...(features.temperature?{temperature}:{}),
+          ...(features.noReasoning?{reasoning_effort:'none'}:{}),
+          ...(features.json?{response_format:{type:'json_object'}}:{}),
+          ...(features.tools?{tools:this.profile.tools}:{})
+        }})
+      }catch(err){
+        const fewer=err.status===400||err.status===422?dropFeature(features,err.detail||err.message):null
+        if(!fewer)throw err
+        features=fewer
+        onFeatures(features)
+      }
+    }
+  }
+
   async oneShot({instructions='',input='',schema=null,signal}={}){
     const {apiKey,model,baseUrl,isLocal}=await this.resolveConfig()
     if(!apiKey&&!isLocal)throw new Error(`${this.label} oneShot requires an OPENAI_API_KEY or local base URL.`)
     const sysText=instructions+(schema?'\n\nRespond with ONLY a single valid JSON object matching this schema (no markdown fences):\n'+JSON.stringify(schema):'')
-    const body={
-      model,
-      temperature:0.2,
-      stream:false,
-      messages:[
-        {role:'system',content:sysText},
-        {role:'user',content:String(input||'')}
-      ],
-      ...(schema?{response_format:{type:'json_object'}}:{})
-    }
-    let result
-    try{
-      result=await this.callChatCompletions({apiKey,baseUrl,body,signal})
-    }catch(err){
-      if(body.response_format&&err.status===400){
-        delete body.response_format
-        result=await this.callChatCompletions({apiKey,baseUrl,body,signal})
-      }else throw err
-    }
+    const messages=[
+      {role:'system',content:sysText},
+      {role:'user',content:String(input||'')}
+    ]
+    const result=await this.complete({
+      apiKey,baseUrl,model,messages,signal,stream:false,temperature:0.2,
+      features:startingFeatures({baseUrl,model,json:!!schema})
+    })
     const parsed=extractJsonObject(result.content)
     if(!parsed)throw new Error(`${this.label} oneShot returned non-JSON output.`)
     return parsed
@@ -225,7 +253,7 @@ export class OpenAIBrain {
       if(signal?.aborted)throw new Error('Stopped')
       const {apiKey,model,baseUrl,isLocal}=await this.resolveConfig()
       if(!apiKey&&!isLocal){
-        throw new Error(`${this.label} is not configured yet. Open Setup to add an OPENAI_API_KEY or a local Ollama/LM Studio base URL.`)
+        throw new Error(`${this.label} is not configured yet. Press Connect to add an OPENAI_API_KEY or a local Ollama/LM Studio base URL.`)
       }
       thread.model=model
       thread.baseUrl=baseUrl
@@ -289,35 +317,24 @@ export class OpenAIBrain {
       ]
       progress(`${this.label} is thinking…`)
 
-      let useJsonFormat=true
-      let useTools=!(state.disableTools||state.meetingMode)&&this.profile.tools.length>0
+      const wantsTools=!(state.disableTools||state.meetingMode)&&this.profile.tools.length>0
+      const featureKey=`${baseUrl} ${model} ${wantsTools}`
+      if(thread.featureKey!==featureKey){
+        thread.featureKey=featureKey
+        thread.features=startingFeatures({baseUrl,model,tools:wantsTools})
+      }
       let finalText=''
       for(let step=0;step<6;step++){
         if(signal?.aborted)throw new Error('Stopped')
-        const buildBody=()=>({
-          model,
-          temperature:0.4,
-          stream:true,
-          messages,
-          ...(useJsonFormat?{response_format:{type:'json_object'}}:{}),
-          ...(useTools?{tools:this.profile.tools}:{})
-        })
         const onStreamText=acc=>{
           const extracted=extractStreamingLine(acc)
           if(extracted&&extracted.text)turn.onLineDelta?.(extracted.text,extracted.complete)
         }
-        let result
-        try{
-          result=await this.callChatCompletions({apiKey,baseUrl,body:buildBody(),signal,onTextDelta:onStreamText})
-        }catch(err){
-          const msg=String(err.message||'')
-          if(err.status===400&&(useJsonFormat||useTools)){
-            if(/tool/i.test(msg)&&useTools)useTools=false
-            else if(useJsonFormat)useJsonFormat=false
-            else useTools=false
-            result=await this.callChatCompletions({apiKey,baseUrl,body:buildBody(),signal,onTextDelta:onStreamText})
-          }else throw err
-        }
+        const result=await this.complete({
+          apiKey,baseUrl,model,messages,signal,onTextDelta:onStreamText,
+          features:thread.features,
+          onFeatures:f=>{thread.features=f}
+        })
         if(result.tool_calls?.length){
           messages.push({role:'assistant',content:result.content||null,tool_calls:result.tool_calls})
           for(const tc of result.tool_calls){

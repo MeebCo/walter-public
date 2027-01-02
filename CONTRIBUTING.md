@@ -7,7 +7,8 @@ Welcome! This project is built to be easy to clone, read, and hack on — plain 
 Requirements: **Node.js 20.10+** (22 LTS recommended). No `npm install` needed.
 
 ```bash
-npm start          # Launch the local stage at http://127.0.0.1:8799
+npm run open       # Start the stage and open it in your browser
+npm run doctor     # Check what is ready on this computer
 npm test           # Run the offline unit test suite
 npm run smoke      # Run the end-to-end HTTP smoke check
 ```
@@ -18,7 +19,7 @@ npm run smoke      # Run the end-to-end HTTP smoke check
 Brains live at the repo root (`claude.mjs`, `gemini.mjs`, `openai.mjs`, `codex.mjs`) and are wired together in `bridge.mjs`:
 - Implement `start()`, `ask(thread, input, state, onProgress, signal, onReview, onLineDelta)`, `statusInfo()`, and `isAvailable()`.
 - Normalize structured replies through `normalizeReply()` in `prompt.mjs` so stage moves, 3D monitor visuals, memory updates, and Socratic tutor state work consistently across every brain.
-- Register the brain in `bridge.mjs` and add its configuration fields to the Setup dialog in `app/index.html` and `app/chat.js`.
+- Register the brain in `bridge.mjs` and add it to the presets in `app/setup.js` and the Connect dialog in `app/index.html`. Add a free check for it to `testProvider()` in `providers.mjs`.
 - Add unit tests with mocked `fetch` in `tools/` so `npm test` stays 100% offline.
 
 ### 2. Add New Stage Moves or Props

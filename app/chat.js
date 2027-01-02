@@ -59,6 +59,15 @@ function request(path,data,signal){
   })
 }
 
+// "OpenAI" covers many servers, so name the one actually in use.
+function shortName(id){
+  if(id!=='openai')return BRAIN_SHORT[id]||id
+  let u
+  try{u=new URL(meta.openai.baseUrl)}catch{return BRAIN_SHORT.openai}
+  if(meta.openai.isLocal)return {11434:'Ollama',1234:'LM Studio'}[u.port]||'Local AI'
+  return {'api.openai.com':'OpenAI','openrouter.ai':'OpenRouter'}[u.hostname]||'AI server'
+}
+
 export function activeBrain(){return brain}
 export function brainLabel(id=brain){return BRAIN_LABELS[id]||id}
 export function usingCodex(){return true}
@@ -70,7 +79,7 @@ export function connection(ok){
   connected=ok
   const el=$('#mode')
   if(!el){onChange?.();return}
-  const m=meta[brain]||{},short=BRAIN_SHORT[brain]||brain
+  const m=meta[brain]||{},short=shortName(brain)
   const ready=!!sessions[brain]||m.available!==false
   el.dataset.brain=brain
   el.className=ok&&ready?`live ${brain}`:''
@@ -288,7 +297,7 @@ export function resetBrainSessions(){
 
 export async function ask(input,state,progress,onMemory,onProject,onTutor){
   const target=brain
-  const short=BRAIN_SHORT[target]||target
+  const short=shortName(target)
   const controller=new AbortController()
   active=controller
   reviewing=false
@@ -411,7 +420,7 @@ export function selectBrain(nextBrain,{silent=false,remember=false}={}){
   const promptEl=$('#prompt')
   if(promptEl){
     promptEl.maxLength=6000
-    promptEl.placeholder=`Ask ${speakerName} (${BRAIN_SHORT[brain]||brain})…`
+    promptEl.placeholder=`Ask ${speakerName} (${shortName(brain)})…`
   }
   if(!silent&&saved.rows.length)needsContext[brain]=true
   setupChanged(meta)

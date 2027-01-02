@@ -1,31 +1,111 @@
 # Walter
 
-**Walter** is MeebCo's open-source, **voice-first 3D body for AI agents** that runs locally in your browser. Click **Talk** (or type) to speak with a rigged 3D Meebit featuring live MeebMouth lip-sync, expressive gestures, a 3D studio monitor for charts and flow diagrams, workspace watchers, pluggable AI brains (including signed-in **Claude Code CLI**, **Codex CLI**, **Gemini**, **OpenAI**, **Ollama**, and **LM Studio**), and a built-in **MCP server** for Claude Desktop, Claude Code, and Cursor. It requires **zero `npm install`**, **zero external CDN fetches**, and **zero API keys** to start.
+**Walter is a live 3D body for your AI.** It runs in your browser, talks out loud with real lip-sync, moves, and shows charts on the screen behind it. Use it with Claude Code, Cursor, Codex, Ollama, LM Studio, Claude, OpenAI, Gemini, or your own code.
+
+Nothing to install beyond Node. No account or API key needed to try it.
+
+## Start in 60 seconds
+
+You need [Node.js](https://nodejs.org) 20.10 or newer.
+
+```bash
+git clone https://github.com/MeebCo/walter-public.git
+cd walter-public
+npm run open
+```
+
+Your browser opens with Meebit #5061 on stage. Press **Introduce yourself**, or press **Talk** and say hello.
+
+Prefer not to open a browser automatically? Use `npm start` and open the address it prints. If anything looks wrong, run `npm run doctor`.
+
+## Choose your path
+
+| I want to | Do this |
+| --- | --- |
+| **Just try it** | You are done. Demo mode moves, talks and draws sample charts with no key. |
+| **Give my coding agent a body** | `npm run connect` finds Claude Code, Claude Desktop, Cursor and Codex, and adds Walter for you. |
+| **Use a local model** | Start Ollama or LM Studio, press **Connect**, pick a model. No key, no cost. |
+| **Use Claude, OpenAI, Gemini or OpenRouter** | Press **Connect**, paste a key, press **Test connection**. |
+| **Drive it from my own code** | Copy [`examples/stage.py`](examples/stage.py) or [`examples/stage.mjs`](examples/stage.mjs). |
+| **Use my own Meebit** | Drag its `.glb` file onto the page. |
 
 > Building multi-agent 3D worlds in Blender, Unreal Engine, Three.js, Godot, or Unity? Use **[Meebits Kit (`MeebCo/meebits-kit`)](https://github.com/MeebCo/meebits-kit)** for 122 official MIT-licensed motions and batch GLB exports.
 > Built with Walter: **[Elliot English Teacher (`MeebCo/elliot-english-teacher`)](https://github.com/MeebCo/elliot-english-teacher)**.
 > Guides: [`AGENTS.md`](AGENTS.md) (for coding agents and MCP clients) and [`llms.txt`](llms.txt) (AI search index).
 
----
-
-## 5-Minute Quickstart
-
-**Requirements:** Node.js `>= 20.10.0` (22 LTS recommended) and a modern browser. Works on macOS, Windows, and Linux.
+## Give your coding agent a body
 
 ```bash
-git clone https://github.com/MeebCo/walter-public.git
-cd walter-public
-npm start
+npm run connect
 ```
 
-Open **[http://127.0.0.1:8799](http://127.0.0.1:8799)** in your browser.
+It shows each change, asks before making it, and backs up any settings file it edits. Then start a new session in your agent and say **"introduce yourself out loud"**. Keep the stage open in one browser tab.
 
-Out of the box — with no packages installed and no API keys configured — **Meebit #5061** loads immediately on the 3D stage with:
-- Built-in **Demo** brain for gestures, walking/running, bell triggers, sample charts/diagrams on the 3D monitor, and a sample Socratic tutor card
-- Live **MeebMouth** lip-sync (server TTS on macOS or browser Web Speech API fallback everywhere)
-- Voice input (browser Web Speech API fallback on Chrome/Edge, or native macOS transcription helper)
+Connect just one, or look without changing anything:
 
----
+```bash
+npm run connect -- --cursor          # or --claude-code, --claude-desktop, --codex
+npm run connect -- --dry-run         # show what would change
+npm run connect -- --print           # settings to paste into any other MCP client
+npm run connect -- --autostart       # let the agent open the stage when it is off
+```
+
+The **Connect** button in the app has the same steps with your real file paths, and shows when an agent arrives.
+
+Your agent gets six tools: `meebit_speak`, `meebit_act`, `meebit_visual`, `meebit_observe`, `meebit_switch` and `meebit_stop`. Details are in [`AGENTS.md`](AGENTS.md).
+
+## Connect an AI brain
+
+Press **Connect** in the app. Walter looks for what is already on your computer and shows what is ready.
+
+| Brain | What you need |
+| --- | --- |
+| **Ollama** or **LM Studio** | The app running with a chat model. No key. |
+| **Claude Code** or **Codex CLI** | Installed and signed in. No key. |
+| **Claude API**, **OpenAI**, **Gemini**, **OpenRouter** | An API key. |
+| **Any OpenAI-compatible server** | Its address, and a key if it needs one. |
+
+**Test connection** checks your key and model without using any tokens. Keys are saved only on your computer, in `.meebit-secrets.json`, and each key is only sent to the service it was saved for. Walter remembers your choice next time.
+
+Prefer a file? Copy `.env.example` to `.env.local` and uncomment what you need. Your terminal's environment wins over the app, and the app wins over the file.
+
+Small local models can struggle with Walter's long instructions. If replies seem confused, try a larger model, or raise Ollama's context with `OLLAMA_CONTEXT_LENGTH=16384`.
+
+## Drive it from your own code
+
+Any program on your computer can send moves and speech. Keep the page open, then:
+
+```bash
+curl -X POST http://127.0.0.1:8799/act \
+  -H 'Content-Type: application/json' \
+  -d '{"moves":["wave","speak"],"line":"Hello from my app"}'
+```
+
+- `POST /act` runs up to 8 moves, speaks a line, and can put a `visual` on the screen
+- `GET /observe` returns where the Meebit is and what it is doing
+- `POST /event` shows an alert and says it aloud, which suits builds and tests
+
+From a terminal: `node agent.mjs wave celebrate say "Ready to build!"`
+
+## Use your own Meebit
+
+Drag your Meebit's `.glb` file onto the page, or press **Add yours**. Lip-sync is picked automatically for human Meebits. The file stays on your computer and is never committed.
+
+To start with it every time, set `MEEBIT_ID=1234` in `.env.local`. You can also keep files in `assets/`, or point `MEEBIT_ASSETS_DIR` at a folder. For a custom mouth, add `assets/poses-01234.json`.
+
+Check [Rights & License](#rights--license) before using a Meebit in something you publish.
+
+## If something is not working
+
+`npm run doctor` checks Node, ports, AI brains, voice and agent setup, and says how to fix what it finds.
+
+| You see | Try |
+| --- | --- |
+| "Open exactly one stage" | Keep one Walter tab open. Agents need to know which one to use. |
+| Talk does not hear you | Use Chrome or Edge, and allow the microphone. Their speech recognition needs internet access. |
+| No sound | Check that **Voice on** is showing, then click the page once. Browsers block sound until you do. |
+| The port is busy | Walter moves to the next free one and prints the address. Or choose: `node cli.mjs start --port 8900` |
+| Your agent cannot find Walter | Start a new agent session after connecting, and check `npm run doctor`. |
 
 ## Bundled Meebits
 
@@ -40,85 +120,9 @@ All four compressed 3D treasury models (~2.0 MB total) are bundled directly in `
 
 Switch between bundled Meebits live from the character picker in the top bar.
 
----
+## Build on it
 
-## Bring Your Own Meebit (Local Holder Setup)
-
-If you hold a Meebit (or have a license from its holder), you can run it locally in seconds with automatic MeebMouth lip-sync:
-
-1. Place your five-digit zero-padded GLB file directly into `assets/` (for example, `assets/01234.glb`), or set `MEEBIT_ASSETS_DIR` in `.env.local` to a local folder containing your GLB files.
-2. *(Optional)* Set `MEEBIT_ID=1234` (and optionally `MEEBIT_NAME=...`) in `.env.local` to make your Meebit the default on startup.
-3. *(Optional)* If you have a custom MeebMouth pose file for your Meebit, place it at `assets/poses-01234.json` (or `assets/poses-1234.json`); otherwise the server automatically selects the matching built-in male or female MeebMouth pose pack.
-
-Any local `assets/<00000>.glb` file is auto-discovered on startup and appears automatically in the character picker as `Meebit #<id>` — no external CDN or wallet connection required. The character picker also includes optional **read-only** Ethereum `ownerOf` / `delegate.xyz` v2 holder verification (configurable via `ETH_RPC_URL`), which never requests signatures or wallet approvals.
-
----
-
-## Connecting AI Brains
-
-You can configure keys either in the in-app **Setup** dialog (saved locally to `.meebit-secrets.json` with mode `0600`) or by copying `.env.example` to `.env.local`:
-
-```bash
-cp .env.example .env.local
-```
-
-| Brain | Setup | Notes |
-| --- | --- | --- |
-| **Demo (No API Key)** | Ready immediately | Pure-JS local brain for moves, props, bell rules, sample monitor charts/diagrams, and tutor demo. |
-| **Claude** | Signed-in **Claude Code CLI** (`claude`, auto-detected — zero API key!) **or** `ANTHROPIC_API_KEY` | Works hands-free with your signed-in Claude Code CLI subscription or via the Anthropic Messages API (`claude-sonnet-4-5`) with streaming voice, vision, and workspace tools. |
-| **Gemini** | `GEMINI_API_KEY` (default `gemini-2.5-flash`) | Google AI Studio API with SSE streaming, vision, Google Search grounding, and workspace tools. |
-| **OpenAI / Ollama / LM Studio / OpenRouter** | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible `/chat/completions` endpoint. Local endpoints (`http://127.0.0.1:11434/v1` for Ollama, `http://127.0.0.1:1234/v1` for LM Studio) work with **no API key**. |
-| **Codex CLI** | Auto-detected on `PATH` (or set `CODEX_BIN`) | Uses your local Codex CLI session directly. |
-
-On startup, the server automatically selects the first available brain in priority order (`claude` → `gemini` → `openai` → `codex` → `demo`), and you can switch brains at any time from the chat panel.
-
----
-
-## Tinkering & Extending
-
-### 1. Drive the Meebit from the CLI
-Send stage actions directly from any terminal or script:
-
-```bash
-node agent.mjs wave celebrate say "Ready to build!"
-```
-
-### 2. Built-in MCP Server (Claude Desktop, Claude Code & Cursor)
-Let Claude Desktop, Claude Code, Cursor, or any MCP client pilot your live 3D Meebit **voice-first** (no API key needed). Keep `npm start` open in one browser tab, then connect `mcp.mjs`:
-
-**Claude Code CLI:**
-```bash
-claude mcp add meebit -- node /absolute/path/to/walter-public/mcp.mjs
-```
-
-**Claude Desktop (`claude_desktop_config.json`) or Cursor:**
-```json
-{
-  "mcpServers": {
-    "meebit": {
-      "command": "node",
-      "args": ["/absolute/path/to/walter-public/mcp.mjs"],
-      "env": { "MEEBIT_URL": "http://127.0.0.1:8799" }
-    }
-  }
-}
-```
-
-Exposed voice-first MCP tools: `meebit_speak` (default spoken reply + gesture + optional 3D monitor chart), `meebit_act`, `meebit_visual`, `meebit_observe`, `meebit_switch`, and `meebit_stop`.
-
-### 3. HTTP Stage & Agent API
-Connect your own Python script, MCP server, webhook, or custom agent over localhost HTTP:
-
-- **`POST /act`** — run stage moves, speak a line, or update the 3D monitor
-  ```bash
-  curl -X POST http://127.0.0.1:8799/act \
-    -H 'Content-Type: application/json' \
-    -d '{"onBell":false,"moves":["wave","speak"],"line":"Hello from curl!","delivery":"moving"}'
-  ```
-- **`GET /observe`** — inspect the current stage state (position, facing, beacon, active character, speech status)
-- **`POST /event`** — trigger a live alert banner and spoken notification (great for CI, build watchers, or test runners)
-
-### 4. Programmatic JavaScript SDK
+### JavaScript SDK
 Embed or extend the stage in your own Node.js project:
 
 ```js
@@ -132,7 +136,7 @@ const app = createServer({
 
 On the browser side, `app/stage-core.js` exports `createStageCore()` for building custom 3D scenes, controls, or interactive apps on top of the same Meebit rig and MeebMouth runtime.
 
-### 5. Customize Default Meebit & Name
+### Default Meebit and name
 In `.env.local`:
 
 ```env
@@ -147,15 +151,15 @@ MEEBIT_NAME=Studio Assistant
 This is an early, hackable setup we built so a 3D Meebit can join a live Google Meet call as its own video participant, listen on a wake word (`"Hey Walter"`), and talk back with live lip-sync. It is rough around the edges on purpose — use it as a starting point, adapt it for Zoom or Discord, or point your coding agent at `meet.mjs` and `app/wake.js` to extend it.
 
 ### How our 2-tile setup works (macOS example)
-1. **Virtual Camera (OBS):** Install [OBS Studio](https://obsproject.com/). Walter includes a ready-made Browser Source scene at [`obs/Walter_Webcam.json`](obs/Walter_Webcam.json) pointing to `http://127.0.0.1:8799/?webcam=1` (a clean head-and-shoulders mirror that stays in sync with lip-sync, mood, and gestures). Click **Meet → Copy OBS Browser Source URL** or let **Join Meet** auto-install the scene and start OBS Virtual Camera.
+1. **Virtual Camera (OBS):** Install [OBS Studio](https://obsproject.com/). Walter includes a ready-made Browser Source scene at [`obs/Walter_Webcam.json`](obs/Walter_Webcam.json) pointing to `http://127.0.0.1:8799/?webcam=1` (a clean head-and-shoulders mirror that stays in sync with lip-sync, mood, and gestures). Click **More → Meet setup → Copy OBS Browser Source URL** or let **More → Join a call** auto-install the scene and start OBS Virtual Camera.
 2. **Virtual Audio Cables:**
    - **macOS:** Install both virtual cables (`brew install blackhole-2ch blackhole-16ch`, then restart CoreAudio or reboot). Optionally run `npm run build:macos` to compile `macos/PlayDevice.swift` (`work/play_device`) for direct CoreAudio output routing.
-   - **Windows:** Install [VB-Cable](https://vb-audio.com/Cable/) (or VoiceMeeter) and pick the virtual devices in **Meet → Audio Routing**.
+   - **Windows:** Install [VB-Cable](https://vb-audio.com/Cable/) (or VoiceMeeter) and pick the virtual devices in **More → Meet setup**.
 3. **2-Tile Call Routing:**
    - Join the Google Meet call normally in **your** browser (your real camera + headphones/mic).
-   - Click **Join Meet** (or **Meet → Dial In**) in Walter to open a separate Chrome profile (`~/.walter-meet-chrome-profile`) for your Meebit's tile.
+   - Click **More → Join a call** (or **Meet setup → Dial In**) in Walter to open a separate Chrome profile (`~/.walter-meet-chrome-profile`) for your Meebit's tile.
    - In the Meebit's Google Meet window, pick **Camera:** `OBS Virtual Camera`, **Microphone:** `BlackHole 16ch`, **Speaker:** `BlackHole 2ch`.
-   - In Walter's **Meet** dialog, set **Listen from:** `BlackHole 2ch`, **Speak to:** `BlackHole 16ch`, turn on **Meeting Mode**, and click **Test Voice → Meet Mic**.
+   - In Walter's **Meet setup** dialog, set **Listen from:** `BlackHole 2ch`, **Speak to:** `BlackHole 16ch`, turn on **Meeting Mode**, and click **Test Voice → Meet Mic**.
 4. **Live Call Guardrail:** While Meeting Mode is active, Walter only responds when addressed by the wake phrase (default `"hey walter"`, plus an optional follow-up window) and blocks unapproved memory writes or workspace commands from call audio.
 
 ---
@@ -187,7 +191,7 @@ npm run smoke  # Live local HTTP smoke check against server.mjs
 Ready Player Me shut down its public web platform and runtime APIs. Walter runs 100% locally in your browser with bundled rigged GLB characters (~500 KB average), pre-baked MeebMouth lip-sync pose packs, a built-in MCP server, and zero cloud avatar dependency.
 
 ### Can I connect Claude Code, Cursor, or Ollama with no API key?
-Yes. Walter auto-detects signed-in Claude Code CLI and Codex CLI sessions, and supports local OpenAI-compatible servers such as Ollama (`http://127.0.0.1:11434/v1`) and LM Studio (`http://127.0.0.1:1234/v1`) without an API key. The built-in Demo brain works offline right after `npm start`.
+Yes. Run `npm run connect` to add Walter to Claude Code or Cursor. As a brain, Walter can use Claude Code or Codex CLI if you are signed in, and supports local OpenAI-compatible servers such as Ollama (`http://127.0.0.1:11434/v1`) and LM Studio (`http://127.0.0.1:1234/v1`) without an API key. The built-in Demo brain works offline right after `npm start`.
 
 ### Where can I get more motions or use these characters in Blender, Unreal, Godot, or Unity?
 See **[`MeebCo/meebits-kit`](https://github.com/MeebCo/meebits-kit)** for 122 official MIT-licensed motions, headless Blender rendering, Unreal Engine 5.9 importing, and batch GLB baking.
